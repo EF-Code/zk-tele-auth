@@ -3,15 +3,16 @@ import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { ZkTeleAuthGateway } from '../../dist/gateway/server.js';
-import { loadGatewayConfig } from '../../dist/gateway/config.js';
+import { FileSecretProvider } from '../../dist/gateway/secrets.js';
+import { loadGatewayConfigFromSecretProvider } from '../../dist/gateway/config.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const publicRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
-const gatewayConfig = loadGatewayConfig({
+const gatewayConfig = await loadGatewayConfigFromSecretProvider({
   ...process.env,
   NODE_ENV: process.env.NODE_ENV || 'development',
   ZK_TELE_AUTH_CORS_ORIGIN: process.env.ZK_TELE_AUTH_CORS_ORIGIN || 'http://127.0.0.1:3000',
-});
+}, new FileSecretProvider());
 const gateway = new ZkTeleAuthGateway(gatewayConfig);
 await gateway.verifyStartupPolicy();
 gateway.markReady();
@@ -20,22 +21,23 @@ gatewayServer.listen(gatewayConfig.port, gatewayConfig.host, () => {
   console.log(`gateway listening on http://${gatewayConfig.host}:${gatewayConfig.port}`);
 });
 
-function safeFile(requestPath) {
-  const relative = requestPath === '/' ? 'index.html' : requestPath.replace(/^\/+/, '');
-  const candidate = path.resolve(publicRoot, relative);
-  if (!candidate.startsWith(`${publicRoot}${path.sep}`)) return undefined;
-  return candidate;
-}
+const files = new Map([
+  ['/', path.join(publicRoot, 'index.html')],
+  ['/index.html', path.join(publicRoot, 'index.html')],
+  ['/app.js', path.join(publicRoot, 'app.js')],
+  ['/client.js', path.join(root, 'dist/client/client.js')],
+  ['/types.js', path.join(root, 'dist/client/types.js')],
+]);
 
 const staticServer = http.createServer((request, response) => {
-  if (request.url === '/client.js' || request.url === '/types.js') {
-    const clientPath = path.join(root, request.url === '/client.js' ? 'dist/client/client.js' : 'dist/client/types.js');
-    response.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
-    response.end(fs.readFileSync(clientPath));
+  const pathname = request.url?.split('?', 1)[0];
+  // Forward only the Mini App authentication route. Keep metrics and probes private.
+  if (pathname === '/v1/authentications' && ['POST', 'OPTIONS'].includes(request.method)) {
+    gatewayServer.emit('request', request, response);
     return;
   }
-  const file = safeFile(new URL(request.url || '/', 'http://localhost').pathname);
-  if (!file || !fs.existsSync(file)) {
+  const file = files.get(pathname);
+  if (!file || request.method !== 'GET') {
     response.writeHead(404, { 'Content-Type': 'text/plain' });
     response.end('not found');
     return;

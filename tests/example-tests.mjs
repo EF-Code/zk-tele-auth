@@ -35,7 +35,7 @@ try {
   const dataCheck = [...params.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, value]) => `${key}=${value}`).join('\n');
   const secretKey = CryptoUtils.hmacSha256('WebAppData', '123456789:example-token');
   params.set('hash', CryptoUtils.hmacSha256Hex(secretKey, dataCheck));
-  const authentication = await fetch('http://127.0.0.1:18080/v1/authentications', {
+  const authentication = await fetch('http://127.0.0.1:3000/v1/authentications', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ schemaVersion: 1, initData: params.toString() }),
@@ -62,6 +62,13 @@ try {
   const page = await fetch('http://127.0.0.1:3000/');
   assert.equal(page.status, 200);
   assert.match(await page.text(), /Telegram authentication example/);
+  const app = await fetch('http://127.0.0.1:3000/app.js');
+  const script = await app.text();
+  assert.match(script, /window.location.origin/);
+  assert.doesNotMatch(script, /example-token|127\.0\.0\.1/);
+  for (const privatePath of ['/metrics', '/readyz', '/.env', '/server.mjs']) {
+    assert.equal((await fetch('http://127.0.0.1:3000' + privatePath)).status, 404);
+  }
   const client = await fetch('http://127.0.0.1:3000/client.js');
   assert.equal(client.status, 200);
   assert.match(await client.text(), /ZkTeleAuthClient/);
@@ -77,4 +84,5 @@ try {
   }
 }
 
+await import('./telegram-menu-tests.mjs');
 process.exit(0);

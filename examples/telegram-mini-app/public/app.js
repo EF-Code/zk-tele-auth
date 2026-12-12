@@ -3,7 +3,9 @@ import { ZkTeleAuthClient } from '/client.js';
 const status = document.querySelector('#status');
 const result = document.querySelector('#result');
 const button = document.querySelector('#authenticate');
-const client = new ZkTeleAuthClient({ baseUrl: 'http://127.0.0.1:8080' });
+const client = new ZkTeleAuthClient({ baseUrl: window.location.origin });
+
+window.Telegram?.WebApp?.ready?.();
 
 button.addEventListener('click', async () => {
   button.disabled = true;
