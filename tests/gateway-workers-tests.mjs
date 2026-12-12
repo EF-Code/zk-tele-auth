@@ -54,3 +54,24 @@ await gateway.close();
 await Promise.allSettled([first, second]);
 await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 console.log('gateway worker isolation and saturation tests: passed');
+
+// Exercise IPC failure and recovery with real child processes.
+const { ProverPool } = await import('../dist/gateway/prover-pool.js');
+const workers = new ProverPool({ maxWorkers: 1, maxQueueDepth: 1, jobTimeoutMs: 5000 });
+const invalid = { kind: 'authenticate', inputs: {} };
+try {
+  await assert.rejects(workers.run({ ...invalid, inputs: { invalid: 1n } }), /serialization failed/);
+  assert.equal(workers.activeJobs, 0);
+  const interrupted = assert.rejects(workers.run(invalid), /prover worker/);
+  const queued = assert.rejects(workers.run({ ...invalid, inputs: { invalid: 1n } }), /serialization failed/);
+  // Use an unserializable queued job to detect dispatch without running a proof.
+  workers.slots[0].worker.kill('SIGKILL');
+  await Promise.all([interrupted, queued]);
+  assert.equal(workers.activeJobs, 0);
+  assert.equal(workers.queuedJobs, 0);
+  assert.equal(workers.workerCount, 1);
+} finally {
+  const closing = workers.close();
+  assert.equal(workers.close(), closing);
+  await closing;
+}
