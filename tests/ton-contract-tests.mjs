@@ -33,22 +33,25 @@ class VerifierContract {
   }
 }
 
-function hasExitCode(result, exitCode) {
-  return result.transactions.some((transaction) =>
-    transaction.description.type === 'generic' &&
-    transaction.description.computePhase.type === 'vm' &&
-    transaction.description.computePhase.exitCode === exitCode
+function assertVerifierExit(result, contract, expected) {
+  const tx = result.transactions.find(transaction =>
+    transaction.inMessage?.info.dest?.equals(contract.address)
   );
+  assert.ok(tx, 'missing verifier transaction');
+  assert.strictEqual(tx.description.type, 'generic');
+  assert.strictEqual(tx.description.computePhase.type, 'vm');
+  assert.strictEqual(tx.description.computePhase.exitCode, expected);
+  assert.strictEqual(tx.description.aborted, expected !== 0);
 }
 
-async function proofBody(issuerSecret, now) {
+async function proofBody(issuerSecret, now, maxTokenAgeSec = MAX_AGE) {
   const payload = await ZkAuthProofGenerator.generateProof({
     userId: 424242,
     authDate: now - 5,
     isPremium: true,
     appDomain: DOMAIN,
     currentTimestamp: now,
-    maxTokenAgeSec: MAX_AGE,
+    maxTokenAgeSec,
     isPremiumRequired: true,
     issuerSecret,
   });
@@ -88,25 +91,40 @@ async function run() {
 
   const validBody = await proofBody(ISSUER_SECRET, now);
   const accepted = await contract.send(sender.getSender(), validBody);
-  assert.ok(hasExitCode(accepted, 0));
+  assertVerifierExit(accepted, contract, 0);
   assert.strictEqual(await contract.getVerifiedCount(), 1n);
   console.log('  ✓ real issuer-bound proof accepted and persisted');
 
   const replay = await contract.send(sender.getSender(), validBody);
-  assert.ok(hasExitCode(replay, 265));
+  assertVerifierExit(replay, contract, 265);
   assert.strictEqual(await contract.getVerifiedCount(), 1n);
   console.log('  ✓ stable-nullifier replay rejected with exit 265');
 
+  // Exercise the testnet canary's policy mismatch independently of replay.
+  const alternateAge = MAX_AGE / 2;
+  const alternateBody = await proofBody(ISSUER_SECRET, now, alternateAge);
+  const mismatch = await contract.send(sender.getSender(), alternateBody);
+  assertVerifierExit(mismatch, contract, 268);
+  assert.strictEqual(await contract.getVerifiedCount(), 1n);
+  const alternateData = buildTonVerifierStateInitData({
+    appDomainHash, issuerKeyHash, maxTokenAgeSec: alternateAge, requirePremium: true,
+  });
+  const alternate = blockchain.openContract(new VerifierContract(code, alternateData));
+  const matching = await alternate.send(sender.getSender(), alternateBody);
+  assertVerifierExit(matching, alternate, 0);
+  assert.strictEqual(await alternate.getVerifiedCount(), 1n);
+  console.log('  ✓ proof requires the exact freshness policy (exit 268 on mismatch)');
+
   const attackerBody = await proofBody(ATTACKER_SECRET, now);
   const wrongIssuer = await contract.send(sender.getSender(), attackerBody);
-  assert.ok(hasExitCode(wrongIssuer, 267));
+  assertVerifierExit(wrongIssuer, contract, 267);
   assert.strictEqual(await contract.getVerifiedCount(), 1n);
   console.log('  ✓ cryptographically valid proof from wrong issuer rejected with exit 267');
 
   const unconfigured = blockchain.openContract(new VerifierContract(code, beginCell().endCell()));
   await unconfigured.send(sender.getSender(), beginCell().endCell());
   const missingPolicy = await unconfigured.send(sender.getSender(), validBody);
-  assert.ok(hasExitCode(missingPolicy, 266));
+  assertVerifierExit(missingPolicy, unconfigured, 266);
   console.log('  ✓ empty StateInit cannot accept proofs (exit 266)');
 }
 
