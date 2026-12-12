@@ -27,11 +27,12 @@ async function main(): Promise<void> {
     stopping = true;
     console.log(structuredLog('shutdown_started', { signal }));
     void shutdownGateway(server, gateway, config.requestTimeoutMs).then(drained => {
-      if (!drained) process.exitCode = 1;
-      console.log(structuredLog('shutdown_complete', { drained }));
+      // snarkjs keeps shared verification threads referenced after a proof.
+      // Only the standalone process owns their lifetime. Flush the final event first.
+      process.stdout.write(structuredLog('shutdown_complete', { drained }) + '\n',
+        () => process.exit(drained ? 0 : 1));
     }).catch(() => {
-      console.error(structuredLog('shutdown_failed'));
-      process.exitCode = 1;
+      process.stderr.write(structuredLog('shutdown_failed') + '\n', () => process.exit(1));
     });
   };
   process.once('SIGTERM', () => shutdown('SIGTERM'));

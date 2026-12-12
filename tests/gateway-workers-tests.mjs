@@ -124,3 +124,4 @@ for (const stalled of [false, true]) {
   assert.equal(instance.readiness().ready, false);
   assert.equal(await instance.drain(500), true);
 }
+await import('./gateway-shutdown.mjs');
