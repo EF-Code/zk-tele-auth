@@ -604,14 +604,20 @@ export class ZkTeleAuthGateway {
         } catch (err) {
           if (res.destroyed) return;
           const message = err instanceof Error ? err.message : String(err);
-          const status = message.startsWith('prover busy') ? 429 : message.includes('timed out') ? 504 : message.startsWith('Invalid Telegram') ? 401 : 422;
-          this.failedRequestCount += 1;
+          const [status, code] = message.startsWith('prover busy') ? [429, 'PROVER_BUSY'] as const
+            : message.includes('timed out') ? [504, 'PROOF_TIMEOUT'] as const
+            : message.startsWith('prover worker') || message === 'prover pool is closed'
+              ? [503, 'PROVER_UNAVAILABLE'] as const
+            : message.startsWith('Invalid Telegram') ? [401, 'TELEGRAM_AUTH_REJECTED'] as const
+            : [422, 'REQUEST_REJECTED'] as const;
+          if (status === 429) this.rejectedRequestCount += 1;
+          else this.failedRequestCount += 1;
           ended = true;
-          if (status === 429) res.setHeader('Retry-After', '1');
+          if (status === 429 || status === 503) res.setHeader('Retry-After', '1');
           res.writeHead(status, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({
-            error: this.exposeHttpErrors ? message : 'request rejected',
-            code: status === 429 ? 'PROVER_BUSY' : status === 504 ? 'PROOF_TIMEOUT' : status === 401 ? 'TELEGRAM_AUTH_REJECTED' : 'REQUEST_REJECTED',
+            error: this.exposeHttpErrors && status !== 503 ? message : 'request rejected',
+            code,
             requestId,
           }));
         }

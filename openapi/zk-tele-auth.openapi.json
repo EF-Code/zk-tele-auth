@@ -24,6 +24,7 @@
           "415": { "$ref": "#/components/responses/UnsupportedMediaType" },
           "422": { "$ref": "#/components/responses/RequestRejected" },
           "429": { "$ref": "#/components/responses/ProverBusy" },
+          "503": { "$ref": "#/components/responses/Unavailable" },
           "504": { "$ref": "#/components/responses/ProofTimeout" }
         }
       }
@@ -41,6 +42,7 @@
           "415": { "$ref": "#/components/responses/UnsupportedMediaType" },
           "422": { "$ref": "#/components/responses/RequestRejected" },
           "429": { "$ref": "#/components/responses/ProverBusy" },
+          "503": { "$ref": "#/components/responses/Unavailable" },
           "504": { "$ref": "#/components/responses/ProofTimeout" }
         }
       }
@@ -99,7 +101,8 @@
       "UnsupportedMediaType": { "description": "Request must be JSON", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GatewayError" } } } },
       "RequestRejected": { "description": "Request schema, proof, or policy rejected", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GatewayError" } } } },
       "ProverBusy": { "description": "Bounded prover queue is full", "headers": { "Retry-After": { "schema": { "type": "string" } } }, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GatewayError" } } } },
-      "ProofTimeout": { "description": "Proof generation timed out", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GatewayError" } } } },
+      "Unavailable": { "description": "Gateway draining or prover worker unavailable", "headers": { "Retry-After": { "schema": { "type": "string" } } }, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GatewayError" } } } },
+      "ProofTimeout": { "description": "Queue wait or proof generation timed out", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GatewayError" } } } },
       "ExperimentalDisabled": { "description": "Experimental Priva route is disabled", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GatewayError" } } } }
     }
   }

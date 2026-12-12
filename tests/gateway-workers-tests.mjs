@@ -67,7 +67,10 @@ for (const metric of ['queued_proofs 1', 'active_proofs 1', 'queue_timeouts_tota
   assert.ok(metrics.includes('zk_tele_auth_' + metric + '\n'), metric);
 }
 pool.rejects.shift()(new Error('prover worker failed'));
-await first;
+const unavailable = await first;
+assert.equal(unavailable.status, 503);
+assert.equal(unavailable.headers.get('retry-after'), '1');
+assert.equal((await unavailable.json()).code, 'PROVER_UNAVAILABLE');
 await waitFor(() => pool.rejects.length === 1);
 const recovered = await (await fetch(base + '/metrics')).text();
 assert.match(recovered, /zk_tele_auth_proof_duration_seconds_count 1\n/);
