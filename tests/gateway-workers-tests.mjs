@@ -103,6 +103,26 @@ try {
   await closing;
 }
 
+// A stopped child cannot handle SIGTERM. The timeout must reclaim it.
+if (process.platform !== 'win32') {
+  const stalled = new ProverPool({ maxWorkers: 1, maxQueueDepth: 0, jobTimeoutMs: 1000 });
+  try {
+    const timedOut = assert.rejects(stalled.run(invalid), /timed out/);
+    const child = stalled.slots[0].worker;
+    const exited = new Promise(resolve => child.once('exit', resolve));
+    assert.ok(child.kill('SIGSTOP'));
+    await assert.rejects(stalled.run(invalid), /prover busy/);
+    await timedOut;
+    await exited;
+    assert.equal(stalled.activeJobs, 0);
+    assert.equal(stalled.workerCount, 0);
+    await assert.rejects(stalled.run({ ...invalid, inputs: { invalid: 1n } }), /serialization failed/);
+    assert.equal(stalled.workerCount, 1);
+  } finally {
+    await stalled.close();
+  }
+}
+
 const { shutdownGateway } = await import('../dist/gateway/shutdown.js');
 const { createConnection } = await import('node:net');
 const { once } = await import('node:events');
