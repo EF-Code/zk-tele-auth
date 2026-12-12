@@ -1,3 +1,4 @@
+import { shutdownGateway } from './shutdown.js';
 import { loadGatewayConfigFromSecretProvider } from './config.js';
 import { assertArtifactReadiness } from './artifact-readiness.js';
 import { ZkTeleAuthGateway } from './server.js';
@@ -21,20 +22,13 @@ async function main(): Promise<void> {
   const shutdown = (signal: string) => {
     if (stopping) return;
     stopping = true;
-    gateway.markNotReady();
-    gateway.stopAccepting();
     console.log(structuredLog('shutdown_started', { signal }));
-    server.close((error) => {
-      if (error) {
-        console.error(structuredLog('shutdown_failed', { error: error.message }));
-        process.exitCode = 1;
-      } else {
-        void gateway.drain(config.requestTimeoutMs).then((drained) => {
-          void gateway.close();
-          if (!drained) process.exitCode = 1;
-          console.log(structuredLog('shutdown_complete', { drained }));
-        });
-      }
+    void shutdownGateway(server, gateway, config.requestTimeoutMs).then(drained => {
+      if (!drained) process.exitCode = 1;
+      console.log(structuredLog('shutdown_complete', { drained }));
+    }).catch(() => {
+      console.error(structuredLog('shutdown_failed'));
+      process.exitCode = 1;
     });
   };
   process.once('SIGTERM', () => shutdown('SIGTERM'));

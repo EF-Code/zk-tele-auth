@@ -95,3 +95,28 @@ try {
   assert.equal(workers.close(), closing);
   await closing;
 }
+
+const { shutdownGateway } = await import('../dist/gateway/shutdown.js');
+const { createConnection } = await import('node:net');
+const { once } = await import('node:events');
+for (const stalled of [false, true]) {
+  const executor = new BlockingPool();
+  const instance = new ZkTeleAuthGateway({
+    botToken: 'test', issuerSecret: '123', appDomain: 'test.example', proverPool: executor,
+  });
+  instance.markReady();
+  const listener = instance.createServer().listen(0, '127.0.0.1');
+  await once(listener, 'listening');
+  if (stalled) {
+    const socket = createConnection(listener.address().port, '127.0.0.1');
+    await once(socket, 'connect');
+    socket.write('POST /authenticate HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: 50\r\n\r\n{');
+    await waitFor(() => instance.inFlightRequests === 1);
+    assert.equal(await instance.drain(10), false);
+    assert.equal(instance.drainWaiters.size, 0);
+  }
+  assert.equal(await shutdownGateway(listener, instance, 50), !stalled);
+  assert.equal(executor.closed, true);
+  assert.equal(instance.readiness().ready, false);
+  assert.equal(await instance.drain(500), true);
+}

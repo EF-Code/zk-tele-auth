@@ -95,7 +95,7 @@ export class ZkTeleAuthGateway {
   private accepting = true;
   private ready = false;
   private inFlightRequests = 0;
-  private drainWaiters: Array<() => void> = [];
+  private drainWaiters = new Set<() => void>();
 
   constructor(options: ZkTeleAuthGatewayOptions) {
     if (!options.botToken) throw new Error('botToken is required');
@@ -165,22 +165,28 @@ export class ZkTeleAuthGateway {
   markReady(): void { this.ready = true; }
   markNotReady(): void { this.ready = false; }
   stopAccepting(): void {
+    this.markNotReady();
     this.accepting = false;
     if (this.inFlightRequests === 0) this.resolveDrainWaiters();
   }
   async close(): Promise<void> {
+    this.stopAccepting();
     await this.proverPool.close();
   }
   async drain(timeoutMs = this.requestTimeoutMs): Promise<boolean> {
     if (this.inFlightRequests === 0) return true;
     return new Promise<boolean>((resolve) => {
-      const timer = setTimeout(() => resolve(false), timeoutMs);
-      this.drainWaiters.push(() => { clearTimeout(timer); resolve(true); });
+      const done = () => { clearTimeout(timer); resolve(true); };
+      const timer = setTimeout(() => {
+        this.drainWaiters.delete(done);
+        resolve(false);
+      }, timeoutMs);
+      this.drainWaiters.add(done);
     });
   }
   private resolveDrainWaiters(): void {
-    const waiters = this.drainWaiters.splice(0);
-    for (const waiter of waiters) waiter();
+    for (const waiter of this.drainWaiters) waiter();
+    this.drainWaiters.clear();
   }
   readiness(): { ready: boolean; activeProofs: number; queuedProofs: number; maxConcurrentProofs: number } {
     return { ready: this.ready, activeProofs: this.activeProofs, queuedProofs: this.queuedProofs, maxConcurrentProofs: this.maxConcurrentProofs };
@@ -428,7 +434,7 @@ export class ZkTeleAuthGateway {
       this.inFlightRequests += 1;
       const finishRequest = () => {
         this.inFlightRequests -= 1;
-        if (!this.accepting && this.inFlightRequests === 0) this.resolveDrainWaiters();
+        if (this.inFlightRequests === 0) this.resolveDrainWaiters();
       };
       res.once('finish', finishRequest);
       res.once('close', () => { if (!res.writableFinished) finishRequest(); });
