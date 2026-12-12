@@ -89,6 +89,7 @@ export class ProverPool implements ProverExecutor {
         current.reject(error);
       }
       return new Promise<void>((resolve) => {
+        worker.ref(); // Keep shutdown alive until the child has been reaped.
         worker.once('close', () => resolve());
         worker.kill('SIGKILL');
       });
@@ -151,7 +152,10 @@ export class ProverPool implements ProverExecutor {
       slot.current.reject(new Error(reason));
       slot.current = undefined;
     }
-    if (slot.worker.exitCode === null && slot.worker.signalCode === null) slot.worker.kill('SIGKILL');
+    if (slot.worker.exitCode === null && slot.worker.signalCode === null) {
+      slot.worker.ref();
+      slot.worker.kill('SIGKILL');
+    }
     this.dispatch();
   }
 }
