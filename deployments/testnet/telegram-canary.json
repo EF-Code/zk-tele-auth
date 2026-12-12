@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "type": "zk-tele-auth-development-canary",
+  "network": "testnet",
+  "contract": "generic-verifier",
+  "sourceCommit": "92d960b77d5025254791daecfac1e555f0a3f2fe",
+  "sourceSha256": "dee73e5c80a0212ce8bb80d714a32c6c82d846f3707fddaede27c3ec96ae77c5",
+  "artifactManifestDigest": "9749885dc7c2cf74f51a0146ee88ebba9bf7c47552126f3e4bb66390cbccde77",
+  "artifactStatus": "development-only",
+  "compiler": "@ton/tolk-js@1.4.2",
+  "address": "kQDOen7x8pzhiuuAdcymJVU_zqOyD9rVr43ZDhR5ZpZH_gYR",
+  "codeHash": "4d21a6366ab975252cc6228214cd59c5c315852c0d89d78c62797e6c75ef6273",
+  "appDomain": "canary.zk-tele-auth.test",
+  "policy": {
+    "appDomainHash": "45967904578502462654926598927308359845251401520357186074891705667148673226744",
+    "issuerKeyHash": "13664913126543285888512402214206431692970690494975497062175287455302345986223",
+    "maxTokenAgeSec": 3600,
+    "requirePremium": false
+  },
+  "alternateMaxTokenAgeSec": 1800,
+  "providers": [
+    "testnet.toncenter.com",
+    "testnet.tonapi.io"
+  ],
+  "transactions": [
+    {
+      "label": "deploy",
+      "lt": "115696412000003",
+      "hash": "6817bbea8f41123fcf1526e5b6f49a0256bf7ddaf36ccb12a50a196f25b8a375",
+      "utime": 1797057694,
+      "exitCode": 0,
+      "bodyHash": "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7",
+      "dataHash": "c206e14deccb74452f55c7f2c18d5fc0d653557633f9f18a4f905e8b9c5702ae",
+      "transferNano": "50000000",
+      "balanceNano": "49946932",
+      "feesNano": "53068",
+      "gasUsed": "796"
+    },
+    {
+      "label": "valid",
+      "lt": "115696490000003",
+      "hash": "cac07e3d396978bacb4110ca230dd0d2d7cc58ba669e0244a0e23fa33ae09a82",
+      "utime": 1797057725,
+      "exitCode": 0,
+      "bodyHash": "64fc55f78f5b81f341e0d934306d2d65f681af62c4b17266342365c68949893f",
+      "dataHash": "361fe960a8a59ba8b4c451eb7de67673e3eb07109ce96318f287cc02da1ea7b1",
+      "transferNano": "80000000",
+      "balanceNano": "120116727",
+      "feesNano": "9830205",
+      "gasUsed": "147453"
+    },
+    {
+      "label": "replay",
+      "lt": "115696531000003",
+      "hash": "a725a4b58bb1f63c131331c14b6a1a8ae3cfd27b80b4b24ea27fdc93524477c2",
+      "utime": 1797057741,
+      "exitCode": 265,
+      "bodyHash": "64fc55f78f5b81f341e0d934306d2d65f681af62c4b17266342365c68949893f",
+      "dataHash": "361fe960a8a59ba8b4c451eb7de67673e3eb07109ce96318f287cc02da1ea7b1",
+      "transferNano": "80000000",
+      "balanceNano": "120116725",
+      "feesNano": "9772491",
+      "gasUsed": "146254"
+    },
+    {
+      "label": "policy",
+      "lt": "115696560000003",
+      "hash": "0c6d73979d04c0742179571ca9824df87bda77319078d0ccc8f8efc8c48e4eea",
+      "utime": 1797057752,
+      "exitCode": 268,
+      "bodyHash": "9bc9c074ac6810a9c26d05237c53420a2916346ca30d21632656807bde2b4774",
+      "dataHash": "361fe960a8a59ba8b4c451eb7de67673e3eb07109ce96318f287cc02da1ea7b1",
+      "transferNano": "80000000",
+      "balanceNano": "120116723",
+      "feesNano": "1077424",
+      "gasUsed": "15828"
+    }
+  ]
+}
