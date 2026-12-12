@@ -11,7 +11,10 @@ async function main(): Promise<void> {
     allowDevelopmentArtifacts: config.allowDevelopmentArtifacts,
     requiredCircuits: config.enableExperimentalPriva ? ['telegram_auth', 'priva_purchase_auth'] : ['telegram_auth'],
   });
-  const gateway = new ZkTeleAuthGateway(config);
+  const gateway = new ZkTeleAuthGateway({
+    ...config,
+    requestLogger: process.env.ZK_TELE_AUTH_REQUEST_LOGS === '1' ? console.log : undefined,
+  });
   await gateway.verifyStartupPolicy();
   gateway.markReady();
   const server = gateway.createServer();

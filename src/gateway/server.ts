@@ -1,3 +1,4 @@
+import { structuredLog } from './secrets.js';
 import { DurationHistogram } from './metrics.js';
 import * as http from 'http';
 import * as crypto from 'node:crypto';
@@ -32,6 +33,8 @@ export interface ZkTeleAuthGatewayOptions {
   artifactOpts?: ProofArtifactOptions;
   /** Inject a bounded pool in tests or a platform-specific worker supervisor. */
   proverPool?: ProverExecutor;
+  /** Receives one JSON line per API request, excluding probes and scrapes. */
+  requestLogger?: (line: string) => void;
 }
 
 const DEFAULT_MAX_TOKEN_AGE_SEC = 24 * 60 * 60;
@@ -85,6 +88,8 @@ export class ZkTeleAuthGateway {
   private activeProofs = 0;
   private get queuedProofs(): number { return this.proofSlotWaiters.length; }
   private proofSlotWaiters: Array<() => void> = [];
+  private readonly requestLogger?: (line: string) => void;
+  private logFailures = 0;
   private requestCount = 0;
   private rejectedRequestCount = 0;
   private completedRequestCount = 0;
@@ -103,6 +108,7 @@ export class ZkTeleAuthGateway {
   private drainWaiters = new Set<() => void>();
 
   constructor(options: ZkTeleAuthGatewayOptions) {
+    this.requestLogger = options.requestLogger;
     if (!options.botToken) throw new Error('botToken is required');
     if (!options.appDomain?.trim()) throw new Error('appDomain is required');
     if (!/^[1-9][0-9]*$/.test(options.issuerSecret || '')) {
@@ -476,6 +482,7 @@ export class ZkTeleAuthGateway {
       if (req.method === 'GET' && pathname === '/metrics') {
         res.writeHead(200, { 'Content-Type': 'text/plain; version=0.0.4; charset=utf-8' });
         res.end([
+          `zk_tele_auth_log_failures_total ${this.logFailures}`,
           `zk_tele_auth_requests_total ${this.requestCount}`,
           `zk_tele_auth_requests_completed_total ${this.completedRequestCount}`,
           `zk_tele_auth_requests_failed_total ${this.failedRequestCount}`,
@@ -493,6 +500,21 @@ export class ZkTeleAuthGateway {
           `zk_tele_auth_worker_failures_total ${this.workerFailureCount}`,
         ].join('\n') + '\n');
         return;
+      }
+      if (this.requestLogger) {
+        const start = performance.now();
+        const route = pathname === '/v1/authentications' || pathname === '/authenticate'
+          ? 'authenticate' : pathname === '/v1/purchase-authorizations' ? 'purchase' : 'unknown';
+        res.once('close', () => {
+          try {
+            this.requestLogger?.(structuredLog('gateway_request', {
+              requestId, route, status: res.writableFinished ? res.statusCode : null,
+              aborted: !res.writableFinished, durationMs: Math.round(performance.now() - start),
+            }));
+          } catch {
+            this.logFailures++;
+          }
+        });
       }
       const isLegacyAuthentication = pathname === '/authenticate';
       const isAuthentication = pathname === '/v1/authentications' || isLegacyAuthentication;
