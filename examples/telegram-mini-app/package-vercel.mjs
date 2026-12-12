@@ -28,7 +28,7 @@ for (const file of ['index.html', 'app.js', 'style.css']) {
 put('public/client.js', read('dist/client/client.js'));
 put('public/config.json', JSON.stringify({ username: 'ZkTeleAuthBot', maxTokenAgeSec: report.policy.maxTokenAgeSec }));
 put('canary.json', JSON.stringify({ appDomain: report.appDomain, ...report.policy }));
-for (const file of ['api/authenticate.js', 'vercel.json']) {
+for (const file of ['api/authenticate.js', 'api/telegram.js', 'vercel.json']) {
   put(file, readFileSync(join(example, 'vercel', file)));
 }
 for (const [dir, files] of Object.entries({

@@ -17,10 +17,10 @@ webApp?.expand?.();
 button.disabled = false;
 if (!webApp?.initData) {
   session.textContent = 'Outside app';
-  status.textContent = 'Open the bot in Telegram and choose Authenticate from its menu.';
+  status.textContent = 'Open the bot in Telegram, tap Start, then choose Authenticate.';
   button.textContent = 'Open in Telegram';
   if (config?.username) {
-    button.onclick = () => window.location.assign('https://t.me/' + config.username);
+    button.onclick = () => window.location.assign('https://t.me/' + config.username + '?start=proof');
   } else {
     button.textContent = 'Reload';
     button.onclick = () => window.location.reload();
