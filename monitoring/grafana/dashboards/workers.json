@@ -1,0 +1,534 @@
+{
+  "title": "Worker resources",
+  "uid": "zk-workers",
+  "schemaVersion": 41,
+  "version": 1,
+  "refresh": "15s",
+  "timezone": "browser",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "tags": [
+    "zk-tele-auth"
+  ],
+  "links": [
+    {
+      "title": "Gateway overview",
+      "type": "link",
+      "url": "/d/zk-gateway",
+      "keepTime": true,
+      "includeVars": true
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "instance",
+        "label": "Gateway",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "zk-prometheus"
+        },
+        "query": "label_values(up{job=\"zk-tele-auth\"}, instance)",
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "refresh": 1,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "stat",
+      "id": 1,
+      "title": "Workers",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "\u2014"
+        },
+        "overrides": []
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zk-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "zk_tele_auth_workers{job=\"zk-tele-auth\",instance=~\"$instance\"}",
+          "legendFormat": "{{instance}}",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "zk-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "id": 2,
+      "title": "Workers reporting",
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "\u2014"
+        },
+        "overrides": []
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zk-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "zk_tele_auth_workers_reporting{job=\"zk-tele-auth\",instance=~\"$instance\"}",
+          "legendFormat": "{{instance}}",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "zk-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "id": 3,
+      "title": "Worker resident memory",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "\u2014"
+        },
+        "overrides": []
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zk-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "zk_tele_auth_workers_rss_bytes{job=\"zk-tele-auth\",instance=~\"$instance\"}",
+          "legendFormat": "{{instance}}",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "zk-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "id": 4,
+      "title": "Worker CPU \u00b7 cores",
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "\u2014"
+        },
+        "overrides": []
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zk-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(zk_tele_auth_workers_cpu_seconds_total{job=\"zk-tele-auth\",instance=~\"$instance\"}[$__rate_interval])",
+          "legendFormat": "{{instance}}",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "zk-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "id": 5,
+      "title": "Resident memory by process group",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "\u2014",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zk-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "zk_tele_auth_gateway_rss_bytes{job=\"zk-tele-auth\",instance=~\"$instance\"}",
+          "legendFormat": "Gateway \u00b7 {{instance}}",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "zk-prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "zk_tele_auth_workers_rss_bytes{job=\"zk-tele-auth\",instance=~\"$instance\"}",
+          "legendFormat": "Workers \u00b7 {{instance}}",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "zk-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "id": 6,
+      "title": "CPU by process group \u00b7 cores",
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "\u2014",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zk-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(zk_tele_auth_gateway_cpu_seconds_total{job=\"zk-tele-auth\",instance=~\"$instance\"}[$__rate_interval])",
+          "legendFormat": "Gateway \u00b7 {{instance}}",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "zk-prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "rate(zk_tele_auth_workers_cpu_seconds_total{job=\"zk-tele-auth\",instance=~\"$instance\"}[$__rate_interval])",
+          "legendFormat": "Workers \u00b7 {{instance}}",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "zk-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "id": 7,
+      "title": "Worker reporting coverage",
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "\u2014",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zk-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "zk_tele_auth_workers{job=\"zk-tele-auth\",instance=~\"$instance\"}",
+          "legendFormat": "Live \u00b7 {{instance}}",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "zk-prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "zk_tele_auth_workers_reporting{job=\"zk-tele-auth\",instance=~\"$instance\"}",
+          "legendFormat": "Reporting \u00b7 {{instance}}",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "zk-prometheus"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "zk_tele_auth_active_proofs{job=\"zk-tele-auth\",instance=~\"$instance\"}",
+          "legendFormat": "Proving \u00b7 {{instance}}",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "zk-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "id": 8,
+      "title": "Worker retirements and failed requests",
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "\u2014",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "zk-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(zk_tele_auth_workers_retired_total{job=\"zk-tele-auth\",instance=~\"$instance\"}[$__rate_interval])",
+          "legendFormat": "Retired \u00b7 {{instance}}",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "zk-prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "rate(zk_tele_auth_worker_failures_total{job=\"zk-tele-auth\",instance=~\"$instance\"}[$__rate_interval])",
+          "legendFormat": "Worker failure \u00b7 {{instance}}",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "zk-prometheus"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "rate(zk_tele_auth_proof_timeouts_total{job=\"zk-tele-auth\",instance=~\"$instance\"}[$__rate_interval])",
+          "legendFormat": "Proof timeout \u00b7 {{instance}}",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "zk-prometheus"
+          }
+        }
+      ]
+    }
+  ]
+}
