@@ -35,8 +35,18 @@ async function configure() {
   if (matches(menu)) return;
   if (!['default', 'commands'].includes(menu.type)) throw new Error('Existing custom menu left unchanged');
   await call('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Authenticate', web_app: { url } } });
-  if (!matches(await call('getChatMenuButton'))) throw new Error('Menu did not match after update');
-  console.log('Verified Mini App menu for @' + bot.username);
+  // Telegram can acknowledge the write before default-menu reads converge.
+  // Retry only reads so another administrator's changes cannot be overwritten.
+  for (const delay of [0, 1000, 3000, 6000, 15000, 30000, 60000, 60000]) {
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+    const current = await call('getChatMenuButton');
+    if (matches(current)) {
+      console.log('Verified Mini App menu for @' + bot.username);
+      return;
+    }
+    if (!['default', 'commands'].includes(current.type)) break;
+  }
+  throw new Error('Menu did not match after update');
 }
 
 configure().catch(error => {
