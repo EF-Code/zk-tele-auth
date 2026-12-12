@@ -1,6 +1,10 @@
 # Telegram Mini App integration example
 
-This example demonstrates the stable browser client calling the local gateway. It uses development artifacts only and is not a production deployment.
+[Open the testnet bot](https://t.me/ZkTeleAuthBot?start=proof) in a private
+Telegram chat. Tap **Start** and then **Authenticate**, or use the **Open app**
+menu button. The [public website](https://zk-tele-auth-testnet.vercel.app/)
+needs a Telegram launch for signed session data. The demo uses development
+artifacts and the TON testnet canary policy. Never use it for real assets.
 
 ## Run locally
 
@@ -45,10 +49,53 @@ node examples/telegram-mini-app/configure-bot.mjs --apply
 
 The first command only calls `getMe`. The second leaves an existing custom
 menu for another URL untouched. Open the bot's private chat in Telegram and
-tap **Authenticate**. This configures a chat menu launch. Registering a Main
+tap the menu button. The script labels new buttons **Authenticate** and keeps
+an existing button pointing at the right URL. It retries reads for up to
+about three minutes after a write. This configures a chat menu launch. Registering a Main
 Mini App on the bot's profile is a separate BotFather setting.
 
-The example does not contain a bot token, issuer secret, user data, proof, or deployment address. Replace the placeholders only in the shell environment or an approved local secret store. Do not commit the temporary environment file.
+Keep bot tokens, verification keys, issuer secrets, session data and proofs
+out of source control. Do not commit the temporary environment file.
+
+## Redeploy the Vercel testnet demo
+
+From a clean, reviewed checkout, run the following commands.
+
+```bash
+npm ci
+npm run build
+node examples/telegram-mini-app/package-vercel.mjs
+```
+
+Deploy only the fresh directory printed by the last command to the
+`zk-tele-auth-testnet` project. The package contains the static client, two
+Node functions, locked dependencies and the three runtime artifacts checked
+against the canary manifest. Uploading the repository or all of `build/`
+could disclose unrelated files. The Vercel production domain hosts the
+testnet demo. Git pushes alone do not deploy it.
+
+Use sensitive, production-only project variables and redeploy after rotation.
+
+| Variable | Server-side value |
+| --- | --- |
+| `TELEGRAM_WEB_APP_KEY_HEX` | Lowercase hex HMAC-SHA256 with key `WebAppData` and the bot token as the message. Treat it as a signing secret. |
+| `TESTNET_ISSUER_SECRET` | Decimal field element matching the issuer commitment in `deployments/testnet/telegram-canary.json`. |
+| `TELEGRAM_WEBHOOK_SECRET` | Independent 32 random bytes encoded as lowercase hex. |
+
+Keep the bot token and wallet keys off Vercel. The authentication function
+accepts a single proof at a time per instance. Rate limits are per instance.
+Check that the public page and client load, unsigned requests fail, and
+`/metrics` and `/readyz` stay private before wiring up the bot.
+
+For this dedicated bot, register `/api/telegram` on the public HTTPS origin
+with Telegram's `setWebhook`, the same `secret_token` and
+`allowed_updates: ["message"]`. Check `getWebhookInfo` before and after.
+An existing webhook or polling integration would conflict. Telegram forwards
+incoming message updates to Vercel. The handler only answers private
+`/start` commands from the sender, using Telegram's webhook response format.
+It does not store or log message bodies. The public launch URL is pinned in
+`vercel/api/telegram.js`. Update it and the bot username before adapting this
+deployment to a different bot or domain.
 
 ## Application integration boundary
 
