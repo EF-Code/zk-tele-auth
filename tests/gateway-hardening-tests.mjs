@@ -24,6 +24,13 @@ async function listen(server) {
 }
 
 const parsed = loadGatewayConfig(configEnv());
+assert.equal(parsed.rateLimit, undefined);
+const rate = { ZK_TELE_AUTH_REQUESTS_PER_MINUTE: '90', ZK_TELE_AUTH_BURST: '4' };
+assert.deepEqual(loadGatewayConfig(configEnv(rate)).rateLimit, { perMinute: 90, burst: 4 });
+for (const invalid of [
+  { ZK_TELE_AUTH_REQUESTS_PER_MINUTE: '90' }, { ZK_TELE_AUTH_BURST: '4' },
+  { ...rate, ZK_TELE_AUTH_BURST: '0' }, { ...rate, ZK_TELE_AUTH_REQUESTS_PER_MINUTE: '2.5' },
+]) assert.throws(() => loadGatewayConfig(configEnv(invalid)), /ZK_TELE_AUTH_(BURST|REQUESTS_PER_MINUTE)/);
 assert.equal(parsed.environment, 'staging');
 assert.equal(parsed.allowDevelopmentArtifacts, true);
 assert.equal(loadGatewayConfig(configEnv({ ZK_TELE_AUTH_CORS_ORIGIN: 'http://127.0.0.1:3000' })).corsOrigin, 'http://127.0.0.1:3000');

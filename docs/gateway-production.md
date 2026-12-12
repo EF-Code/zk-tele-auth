@@ -69,3 +69,23 @@ For a five-minute p95 of worker execution time across replicas, use
 ```promql
 histogram_quantile(0.95, sum by (le) (rate(zk_tele_auth_proof_duration_seconds_bucket[5m])))
 ```
+
+## Optional per-instance rate limit
+
+Set both environment variables to enable a token bucket. For example,
+`ZK_TELE_AUTH_REQUESTS_PER_MINUTE=60` and `ZK_TELE_AUTH_BURST=4` start
+each instance with four tokens and replenish one per second up to four.
+Both settings accept integers from 1 to 1,000,000. Omitting both disables
+the limit. Partial configuration fails startup. Embedded gateways can use
+`rateLimit: { perMinute: 60, burst: 4 }`.
+
+All enabled proof endpoints share the budget. A POST consumes a token after
+route, content type and origin checks, before queue admission or body parsing.
+Invalid payloads and full-queue attempts therefore count. OPTIONS requests,
+health checks and metrics remain available. Exhaustion returns HTTP 429
+with code `RATE_LIMITED` and a whole-second `Retry-After` estimate. Monitor
+`zk_tele_auth_rate_limited_total` separately from queue saturation.
+
+The bucket resets on restart and each replica has its own allowance. Keep
+per-client and cluster-wide quotas at the edge. Choose a sustained rate below
+measured proof capacity with headroom for verification and traffic variation.

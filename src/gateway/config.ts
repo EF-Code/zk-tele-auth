@@ -61,6 +61,12 @@ function validCorsOrigin(value: string, currentEnvironment: GatewayRuntimeConfig
 /** Parse production gateway configuration without logging any secret values. */
 export function loadGatewayConfig(env: NodeJS.ProcessEnv = process.env): GatewayRuntimeConfig {
   const currentEnvironment = environment(env);
+  const rateLimit = env.ZK_TELE_AUTH_REQUESTS_PER_MINUTE === undefined && env.ZK_TELE_AUTH_BURST === undefined
+    ? undefined
+    : {
+        perMinute: integer(env, 'ZK_TELE_AUTH_REQUESTS_PER_MINUTE', 0, 1, 1_000_000),
+        burst: integer(env, 'ZK_TELE_AUTH_BURST', 0, 1, 1_000_000),
+      };
   const allowDevelopmentArtifacts = boolean(env, 'ZK_TELE_AUTH_ALLOW_DEVELOPMENT_ARTIFACTS', currentEnvironment !== 'production');
   if (currentEnvironment === 'production' && allowDevelopmentArtifacts) {
     throw new Error('development artifacts cannot be enabled in production');
@@ -80,6 +86,7 @@ export function loadGatewayConfig(env: NodeJS.ProcessEnv = process.env): Gateway
     throw new Error('experimental Priva route cannot be enabled in production');
   }
   return {
+    rateLimit,
     botToken: required(env, 'TELEGRAM_BOT_TOKEN'),
     issuerSecret: required(env, 'ZK_TELE_AUTH_ISSUER_SECRET'),
     appDomain: required(env, 'ZK_TELE_AUTH_APP_DOMAIN'),
