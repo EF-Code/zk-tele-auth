@@ -294,6 +294,7 @@ async function run() {
     assert.strictEqual(result.success, true);
     assert.strictEqual(result.proofPayload.recipientAddressHi, '303');
     assert.strictEqual(result.proofPayload.recipientAddressLo, '304');
+    await gateway.close();
   });
 
   await test('gateway rejects a Priva authorization with a non-BUY operation', async () => {
@@ -324,6 +325,46 @@ async function run() {
     const result = await PrivaPurchaseAuthProofVerifier.verifyProof(privaPayload, privaPolicy());
     assert.strictEqual(result.isValid, true);
     assert.strictEqual(result.nullifierHash, privaPayload.identityNullifier);
+  });
+
+  await test('Priva checks the requested nonce and expiry against the signed public signals', async () => {
+    for (const [change, error] of [
+      [{ expectedClientNonce: '405' }, /clientNonce/],
+      [{ expectedExpiryEpoch: now + 299 }, /expiryEpoch/],
+    ]) {
+      const result = await PrivaPurchaseAuthProofVerifier.verifyProof(privaPayload, privaPolicy(change));
+      assert.strictEqual(result.isValid, false);
+      assert.match(result.error, error);
+    }
+    const previous = Date.now;
+    try {
+      Date.now = () => privaPayload.expiryEpoch * 1000;
+      const expired = await PrivaPurchaseAuthProofVerifier.verifyProof(privaPayload, privaPolicy());
+      assert.strictEqual(expired.isValid, false);
+      assert.match(expired.error, /authorization expired/);
+    } finally {
+      Date.now = previous;
+    }
+  });
+
+  await test('Priva worker and verifier honor the gateway artifact root', async () => {
+    const botToken = 'priva-test-token';
+    const gateway = new ZkTeleAuthGateway({
+      botToken, issuerSecret: ISSUER_SECRET, appDomain: DOMAIN,
+      artifactOpts: { artifactsDir: 'missing-priva-test-artifacts' },
+    });
+    try {
+      await assert.rejects(gateway.handlePrivaPurchaseAuthorization(
+        signedInitData(botToken, { id: 778900 }, now), { ...privaInputs(), operation: 'BUY' },
+      ), /missing-priva-test-artifacts/);
+    } finally {
+      await gateway.close();
+    }
+    const result = await PrivaPurchaseAuthProofVerifier.verifyProof(privaPayload, privaPolicy(), {
+      artifactsDir: 'missing-priva-test-artifacts',
+    });
+    assert.strictEqual(result.isValid, false);
+    assert.match(result.error, /missing-priva-test-artifacts/);
   });
 
   await test('Priva action nonce changes action nullifier but not identity nullifier', async () => {

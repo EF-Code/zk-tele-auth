@@ -4,6 +4,7 @@ import { NullifierDeriver } from './nullifier.js';
 import { assertFreshTimestamp } from './public-signals.js';
 import { assertFieldElement } from './poseidon.js';
 import {
+  ProofArtifactOptions,
   PrivaPurchaseAuthInputs,
   PrivaPurchaseAuthProofPayload,
   PrivaPurchaseAuthVerificationPolicy,
@@ -73,7 +74,7 @@ export function parsePrivaPurchaseAuthPublicSignals(publicSignals: string[]): Om
 }
 
 export class PrivaPurchaseAuthProofGenerator {
-  static async generateProof(inputs: PrivaPurchaseAuthInputs): Promise<PrivaPurchaseAuthProofPayload> {
+  static async generateProof(inputs: PrivaPurchaseAuthInputs, opts: ProofArtifactOptions = {}): Promise<PrivaPurchaseAuthProofPayload> {
     const now = inputs.currentTimestamp;
     const version = inputs.circuitVersion ?? CIRCUIT_VERSION;
     if (!/^[1-9][0-9]*$/.test(String(inputs.userId))) throw new Error('userId must be a positive integer');
@@ -87,7 +88,7 @@ export class PrivaPurchaseAuthProofGenerator {
 
     const appDomainHash = await NullifierDeriver.hashAppDomain(inputs.appDomain);
     const issuerKeyHash = await NullifierDeriver.deriveIssuerKeyHash(inputs.issuerSecret);
-    const { wasm, zkey } = await resolveArtifacts('priva_purchase_auth');
+    const { wasm, zkey } = await resolveArtifacts('priva_purchase_auth', opts);
     const { proof, publicSignals } = await snarkjs.groth16.fullProve({
       appDomainHash,
       currentTimestamp: String(now),
@@ -114,7 +115,7 @@ export class PrivaPurchaseAuthProofGenerator {
 }
 
 export class PrivaPurchaseAuthProofVerifier {
-  static async verifyProof(payload: PrivaPurchaseAuthProofPayload, policy: PrivaPurchaseAuthVerificationPolicy): Promise<VerificationResult> {
+  static async verifyProof(payload: PrivaPurchaseAuthProofPayload, policy: PrivaPurchaseAuthVerificationPolicy, opts: ProofArtifactOptions = {}): Promise<VerificationResult> {
     const fail = (error: string): VerificationResult => ({ isValid: false, nullifierHash: '', error });
     let parsed;
     try { parsed = parsePrivaPurchaseAuthPublicSignals(payload?.publicSignals); }
@@ -127,16 +128,21 @@ export class PrivaPurchaseAuthProofVerifier {
       if (parsed.launchpadAddressHi !== parseAddressLimb(policy.expectedLaunchpadAddressHi, 'expectedLaunchpadAddressHi') || parsed.launchpadAddressLo !== parseAddressLimb(policy.expectedLaunchpadAddressLo, 'expectedLaunchpadAddressLo')) return fail('launchpad address does not match policy');
       if (parsed.recipientAddressHi !== parseAddressLimb(policy.expectedRecipientAddressHi, 'expectedRecipientAddressHi') || parsed.recipientAddressLo !== parseAddressLimb(policy.expectedRecipientAddressLo, 'expectedRecipientAddressLo')) return fail('recipient address does not match policy');
       if (parsed.maxTokenAgeSec !== policy.maxTokenAgeSec || parsed.isPremiumRequired !== policy.requirePremium) return fail('credential policy does not match verifier policy');
+      if (policy.expectedClientNonce !== undefined && parsed.clientNonce !== parseField(policy.expectedClientNonce, 'expectedClientNonce')) return fail('clientNonce does not match request');
+      if (policy.expectedExpiryEpoch !== undefined && parsed.expiryEpoch !== policy.expectedExpiryEpoch) return fail('expiryEpoch does not match request');
       if (parsed.operation !== BUY_OPERATION) return fail('operation is not BUY');
       if (parsed.circuitVersion !== (policy.expectedCircuitVersion ?? CIRCUIT_VERSION)) return fail('circuitVersion does not match policy');
       if (!Number.isSafeInteger(policy.maxAuthorizationTtlSec) || policy.maxAuthorizationTtlSec <= 0) return fail('invalid maximum authorization TTL');
       if (parsed.expiryEpoch < parsed.timestamp || parsed.expiryEpoch - parsed.timestamp > policy.maxAuthorizationTtlSec) return fail('expiryEpoch exceeds verifier policy');
+      if (parsed.expiryEpoch <= Math.floor(Date.now() / 1000)) return fail('purchase authorization expired');
       assertFreshTimestamp(parsed.timestamp, policy.maxTokenAgeSec);
     } catch (error) { return fail(error instanceof Error ? error.message : String(error)); }
     try {
-      const verificationKey = await loadVerificationKey('priva_purchase_auth');
+      const verificationKey = await loadVerificationKey('priva_purchase_auth', opts);
       if (!await snarkjs.groth16.verify(verificationKey, payload.publicSignals, payload.proof)) return fail('groth16 verification failed');
     } catch (error) { return fail(`groth16 verification error: ${error instanceof Error ? error.message : String(error)}`); }
+    // Pairing verification can finish after the authorization window closes.
+    if (parsed.expiryEpoch <= Math.floor(Date.now() / 1000)) return fail('purchase authorization expired');
     return { isValid: true, nullifierHash: parsed.identityNullifier, appDomainHash: parsed.appDomainHash, issuerKeyHash: parsed.issuerKeyHash };
   }
 }

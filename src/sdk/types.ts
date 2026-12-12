@@ -72,6 +72,9 @@ export interface PrivaPurchaseAuthVerificationPolicy extends ZkAuthVerificationP
   expectedRecipientAddressLo: string;
   maxAuthorizationTtlSec: number;
   expectedCircuitVersion?: number;
+  /** Match a specific purchase request when verifying a prover response. */
+  expectedClientNonce?: string;
+  expectedExpiryEpoch?: number;
 }
 
 /**

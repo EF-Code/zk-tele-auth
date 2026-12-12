@@ -1,10 +1,9 @@
 import { ZkAuthProofGenerator } from '../sdk/proof-generator.js';
 import { PrivaPurchaseAuthProofGenerator } from '../sdk/priva-purchase.js';
-import { ProofArtifactOptions, PrivaPurchaseAuthInputs, PrivaPurchaseAuthProofPayload, ZkAuthProofInputs, ZkAuthProofPayload } from '../sdk/types.js';
+import type { PrivaPurchaseAuthProofPayload, ZkAuthProofPayload } from '../sdk/types.js';
+import type { ProverJob } from './prover-pool.js';
 
-type AuthenticateJob = { jobId: number; kind: 'authenticate'; inputs: ZkAuthProofInputs; artifactOpts: ProofArtifactOptions };
-type PrivaJob = { jobId: number; kind: 'priva'; inputs: PrivaPurchaseAuthInputs };
-type Job = AuthenticateJob | PrivaJob;
+type Job = ProverJob & { jobId: number };
 
 // Separate IPC messages let idle workers and long-running jobs report usage
 // without attaching telemetry to proof payloads or blocking the HTTP handler.
@@ -21,7 +20,7 @@ process.on('message', async (job: Job) => {
   try {
     const result: ZkAuthProofPayload | PrivaPurchaseAuthProofPayload = job.kind === 'authenticate'
       ? await ZkAuthProofGenerator.generateProof(job.inputs, job.artifactOpts)
-      : await PrivaPurchaseAuthProofGenerator.generateProof(job.inputs);
+      : await PrivaPurchaseAuthProofGenerator.generateProof(job.inputs, job.artifactOpts);
     reportResources();
     process.send?.({ jobId: job.jobId, ok: true, result });
   } catch (error) {

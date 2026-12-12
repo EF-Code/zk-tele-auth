@@ -397,7 +397,7 @@ export class ZkTeleAuthGateway {
     if (!Number.isSafeInteger(raw.auth_date) || raw.auth_date <= 0) throw new Error('initData carries an invalid auth_date');
     if (raw.auth_date > now + CLOCK_SKEW_SEC) throw new Error('initData auth_date is in the future');
     if (now - raw.auth_date > this.maxTokenAgeSec) throw new Error('Telegram initData expired');
-    if (request.expiryEpoch < now || request.expiryEpoch - now > this.maxAuthorizationTtlSec) {
+    if (request.expiryEpoch <= now || request.expiryEpoch - now > this.maxAuthorizationTtlSec) {
       throw new Error('expiryEpoch is outside the gateway authorization window');
     }
     await this.acquireProofSlot(signal);
@@ -406,26 +406,29 @@ export class ZkTeleAuthGateway {
       signal?.throwIfAborted();
       const now = Math.floor(Date.now() / 1000);
       if (now - raw.auth_date > this.maxTokenAgeSec) throw new Error('Telegram initData expired');
-      if (request.expiryEpoch < now) throw new Error('expiryEpoch is outside the gateway authorization window');
+      if (request.expiryEpoch <= now) throw new Error('expiryEpoch is outside the gateway authorization window');
+      // Only the root is shared. Individual file overrides belong to telegram_auth.
+      const artifactOpts = { artifactsDir: this.artifactOpts.artifactsDir };
       const proofPayload = await this.withProofTimeout(this.proverPool.run({
         kind: 'priva',
+        artifactOpts,
         inputs: {
-        userId: user.id,
-        authDate: raw.auth_date,
-        isPremium: Boolean(user.is_premium),
-        appDomain: this.appDomain,
-        currentTimestamp: now,
-        maxTokenAgeSec: this.maxTokenAgeSec,
-        isPremiumRequired: this.requirePremium,
-        issuerSecret: this.issuerSecret,
-        launchIdHash: request.launchIdHash,
-        launchpadAddressHi: request.launchpadAddressHi,
-        launchpadAddressLo: request.launchpadAddressLo,
-        recipientAddressHi: request.recipientAddressHi,
-        recipientAddressLo: request.recipientAddressLo,
-        clientNonce: request.clientNonce,
-        expiryEpoch: request.expiryEpoch,
-        circuitVersion: 1,
+          userId: user.id,
+          authDate: raw.auth_date,
+          isPremium: Boolean(user.is_premium),
+          appDomain: this.appDomain,
+          currentTimestamp: now,
+          maxTokenAgeSec: this.maxTokenAgeSec,
+          isPremiumRequired: this.requirePremium,
+          issuerSecret: this.issuerSecret,
+          launchIdHash: request.launchIdHash,
+          launchpadAddressHi: request.launchpadAddressHi,
+          launchpadAddressLo: request.launchpadAddressLo,
+          recipientAddressHi: request.recipientAddressHi,
+          recipientAddressLo: request.recipientAddressLo,
+          clientNonce: request.clientNonce,
+          expiryEpoch: request.expiryEpoch,
+          circuitVersion: 1,
         },
       }));
       const verification = await PrivaPurchaseAuthProofVerifier.verifyProof(proofPayload, {
@@ -440,7 +443,9 @@ export class ZkTeleAuthGateway {
         expectedRecipientAddressLo: request.recipientAddressLo,
         maxAuthorizationTtlSec: this.maxAuthorizationTtlSec,
         expectedCircuitVersion: 1,
-      });
+        expectedClientNonce: request.clientNonce,
+        expectedExpiryEpoch: request.expiryEpoch,
+      }, artifactOpts);
       if (!verification.isValid) throw new Error(`self-check verification failed: ${verification.error}`);
       return {
         success: true,

@@ -11,6 +11,7 @@ export type AuthenticateProverJob = {
 export type PrivaProverJob = {
   kind: 'priva';
   inputs: PrivaPurchaseAuthInputs;
+  artifactOpts?: Pick<ProofArtifactOptions, 'artifactsDir'>;
 };
 
 export type ProverJob = AuthenticateProverJob | PrivaProverJob;
