@@ -94,3 +94,5 @@ with code `RATE_LIMITED` and a whole-second `Retry-After` estimate. Monitor
 The bucket resets on restart and each replica has its own allowance. Keep
 per-client and cluster-wide quotas at the edge. Choose a sustained rate below
 measured proof capacity with headroom for verification and traffic variation.
+
+See the [monitoring guide](../monitoring/README.md) for Prometheus alerts, Grafana dashboards and live verification.

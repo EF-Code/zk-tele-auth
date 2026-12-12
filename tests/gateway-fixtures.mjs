@@ -1,4 +1,4 @@
-import { CryptoUtils } from '../dist/sdk/index.js';
+import { createHmac } from 'node:crypto';
 
 export function signedInitData(botToken, authDate) {
   const params = new URLSearchParams({
@@ -7,7 +7,7 @@ export function signedInitData(botToken, authDate) {
     auth_date: String(authDate),
   });
   const dataCheck = [...params.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, value]) => `${key}=${value}`).join('\n');
-  const secretKey = CryptoUtils.hmacSha256('WebAppData', botToken);
-  params.set('hash', CryptoUtils.hmacSha256Hex(secretKey, dataCheck));
+  const secretKey = createHmac('sha256', 'WebAppData').update(botToken).digest();
+  params.set('hash', createHmac('sha256', secretKey).update(dataCheck).digest('hex'));
   return params.toString();
 }

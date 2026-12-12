@@ -85,3 +85,17 @@ jobs:
         run: docker build --pull=false --build-arg SOURCE_REVISION="$GITHUB_SHA" --build-arg ARTIFACT_MANIFEST_DIGEST="$(sha256sum artifacts/manifest.json | cut -d' ' -f1)" --tag zk-tele-auth:ci .
       - name: Inspect image metadata
         run: docker image inspect zk-tele-auth:ci --format '{{json .Config.Labels}}'
+      - name: Validate alert rules and recovery fixtures
+        run: monitoring/check-rules.sh
+      - name: Check Grafana panels against real gateway metrics
+        env:
+          COMPOSE_FILE: compose.dev.yaml:compose.monitoring.yaml
+          COMPOSE_PROJECT_NAME: zk-monitoring
+          TELEGRAM_BOT_TOKEN: "123456789:monitoring"
+          ZK_TELE_AUTH_ISSUER_SECRET: "123456789"
+        run: |
+          export GRAFANA_ADMIN_PASSWORD="$(openssl rand -hex 24)"
+          trap 'docker compose down --volumes' EXIT
+          docker tag zk-tele-auth:ci zk-monitoring-gateway:latest
+          docker compose up --no-build -d
+          node tests/gateway-monitoring.mjs
