@@ -21,3 +21,51 @@ filesystem, dropped capabilities, and `no-new-privileges`. Replace every
 `REPLACE_*` value through an operator-controlled deployment system and validate
 the resulting image and evidence separately; this repository does not claim
 that the template has been deployed.
+
+## Admission and shutdown
+
+The gateway grants proof slots in FIFO order. A full queue returns HTTP 429
+with `Retry-After`. A disconnected client leaves the queue immediately.
+Once a worker starts, the proof retains its slot until completion or timeout.
+The gateway rechecks freshness at dispatch.
+
+Queue waiting uses `ZK_TELE_AUTH_REQUEST_TIMEOUT_MS`. Proof generation has a
+separate `ZK_TELE_AUTH_PROOF_TIMEOUT_MS` budget. Either timeout returns HTTP
+504. Allow for both budgets plus upload and verification time when setting
+proxy deadlines. A worker outage returns HTTP 503 with `PROVER_UNAVAILABLE`.
+Respect `Retry-After` and check Telegram freshness before retrying.
+
+On SIGTERM or SIGINT the standalone gateway stops accepting requests and
+gives open connections up to `ZK_TELE_AUTH_REQUEST_TIMEOUT_MS` to finish.
+Allow additional supervisor grace for worker teardown and log flushing.
+A forced disconnect produces `shutdown_complete` with `drained=false` and a
+nonzero exit status.
+
+## Operational signals
+
+Set `ZK_TELE_AUTH_REQUEST_LOGS=1` to emit JSON request events to stdout.
+Embedded gateways can supply a synchronous `requestLogger(line)` callback.
+Keep it fast. Each event carries a generated request ID matching the
+`X-Request-Id` header, a fixed route category, status, duration in milliseconds,
+and abort flag. Disconnected requests have a null status. Probes, scrapes
+and requests refused during shutdown are excluded.
+
+Scrape `/metrics` over the internal network. All names below use the
+`zk_tele_auth_` prefix.
+
+- Compare `active_proofs` and `queued_proofs` with `max_concurrent_proofs`
+  and `max_queue_depth`. Zero queue depth disables waiting.
+- `queue_wait_seconds` measures only requests that entered the queue,
+  including cancelled and expired waits. Check `queue_timeouts_total`
+  and `queue_cancellations_total` before increasing capacity.
+- `proof_duration_seconds` includes failed attempts and excludes the
+  gateway's verification step. Rising `proof_timeouts_total` or
+  `worker_failures_total` warrants checking CPU and memory pressure.
+- `in_flight_requests` includes the scrape itself. `log_failures_total`
+  counts synchronous logger exceptions.
+
+For a five-minute p95 of worker execution time across replicas, use
+
+```promql
+histogram_quantile(0.95, sum by (le) (rate(zk_tele_auth_proof_duration_seconds_bucket[5m])))
+```
