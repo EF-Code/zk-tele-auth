@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { createHmac } from 'node:crypto';
+import { signedInitData } from './gateway-fixtures.mjs';
 import { ZkTeleAuthGateway } from '../dist/gateway/server.js';
 import { loadGatewayConfig, loadGatewayConfigFromSecretProvider } from '../dist/gateway/config.js';
 import { assertArtifactReadiness } from '../dist/gateway/artifact-readiness.js';
@@ -55,6 +57,21 @@ assert.equal(await new ChainedSecretProvider([{ get: async () => undefined }, { 
 assert.equal(await new FileSecretProvider().get('not-a-file-reference'), undefined);
 assert.equal(assertArtifactReadiness({ allowDevelopmentArtifacts: true }).status, 'development-only');
 assert.throws(() => assertArtifactReadiness({ allowDevelopmentArtifacts: false }), /development proving artifacts/);
+const webAppDataKey = createHmac('sha256', 'WebAppData').update(parsed.botToken).digest();
+const derivedOptions = { issuerSecret: parsed.issuerSecret, appDomain: parsed.appDomain, webAppDataKey };
+assert.throws(() => new ZkTeleAuthGateway({ ...derivedOptions, botToken: parsed.botToken }), /only a 32-byte/);
+assert.throws(() => new ZkTeleAuthGateway({ ...derivedOptions, webAppDataKey: Buffer.alloc(31) }), /32-byte/);
+const derived = new ZkTeleAuthGateway({
+  ...derivedOptions,
+  proverPool: { async run() { throw new Error('reached prover'); }, async close() {} },
+});
+webAppDataKey.fill(0);
+const signed = signedInitData(parsed.botToken, Math.floor(Date.now() / 1000));
+await assert.rejects(derived.handleAuthenticate(signed), /reached prover/);
+await assert.rejects(derived.handleAuthenticate(signed + '&user=1'), /Invalid Telegram/);
+await assert.rejects(derived.handleAuthenticate(signed + '&extra=1'), /Invalid Telegram/);
+await derived.close();
+
 const mismatchedGateway = new ZkTeleAuthGateway({
   botToken: '123456789:token',
   issuerSecret: '123456789',

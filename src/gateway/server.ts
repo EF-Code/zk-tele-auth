@@ -70,7 +70,7 @@ export interface PrivaPurchaseAuthorizationRequest {
  * receive a proof that already satisfies the full public-signal checks.
  */
 export class ZkTeleAuthGateway {
-  private botToken: string;
+  private readonly webAppDataKey: Buffer;
   private issuerSecret: string;
   private issuerKeyHash: Promise<string>;
   private appDomain: string;
@@ -114,16 +114,26 @@ export class ZkTeleAuthGateway {
   private inFlightRequests = 0;
   private drainWaiters = new Set<() => void>();
 
-  constructor(options: ZkTeleAuthGatewayOptions) {
+  constructor(options: ZkTeleAuthGatewayOptions | (Omit<ZkTeleAuthGatewayOptions, 'botToken'> & {
+    /** Server-only HMAC-SHA256(key="WebAppData", message=botToken). */
+    webAppDataKey: Buffer;
+  })) {
     if (options.rateLimit) this.admission = new AdmissionBudget(options.rateLimit.perMinute, options.rateLimit.burst);
     this.requestLogger = options.requestLogger;
-    if (!options.botToken) throw new Error('botToken is required');
+    if ('webAppDataKey' in options) {
+      if ('botToken' in options || !Buffer.isBuffer(options.webAppDataKey) || options.webAppDataKey.length !== 32) {
+        throw new Error('provide only a 32-byte webAppDataKey or a botToken');
+      }
+      this.webAppDataKey = Buffer.from(options.webAppDataKey);
+    } else {
+      if (!options.botToken) throw new Error('botToken is required');
+      this.webAppDataKey = crypto.createHmac('sha256', 'WebAppData').update(options.botToken).digest();
+    }
     if (!options.appDomain?.trim()) throw new Error('appDomain is required');
     if (!/^[1-9][0-9]*$/.test(options.issuerSecret || '')) {
       throw new Error('issuerSecret must be a positive decimal field element');
     }
     assertFieldElement(BigInt(options.issuerSecret), 'issuerSecret');
-    this.botToken = options.botToken;
     this.issuerSecret = options.issuerSecret;
     this.issuerKeyHash = NullifierDeriver.deriveIssuerKeyHash(options.issuerSecret);
     this.appDomain = options.appDomain;
@@ -284,7 +294,7 @@ export class ZkTeleAuthGateway {
       throw new Error('empty initData payload');
     }
 
-    const isValidSig = InitDataParser.validateSignature(rawInitData, this.botToken);
+    const isValidSig = InitDataParser.validateWithWebAppKey(rawInitData, this.webAppDataKey);
     if (!isValidSig) {
       throw new Error('Invalid Telegram initData HMAC signature');
     }
@@ -379,7 +389,7 @@ export class ZkTeleAuthGateway {
     if (!Number.isSafeInteger(request.expiryEpoch)) throw new Error('expiryEpoch must be a safe integer');
     if (request.circuitVersion !== undefined && request.circuitVersion !== 1) throw new Error('unsupported Priva circuit version');
 
-    const isValidSig = InitDataParser.validateSignature(rawInitData, this.botToken);
+    const isValidSig = InitDataParser.validateWithWebAppKey(rawInitData, this.webAppDataKey);
     if (!isValidSig) throw new Error('Invalid Telegram initData HMAC signature');
     const { user, raw } = InitDataParser.parse(rawInitData);
     if (!Number.isSafeInteger(user.id) || user.id <= 0) throw new Error('initData carries no Telegram user id');

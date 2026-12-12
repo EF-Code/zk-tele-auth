@@ -96,3 +96,11 @@ per-client and cluster-wide quotas at the edge. Choose a sustained rate below
 measured proof capacity with headroom for verification and traffic variation.
 
 See the [monitoring guide](../monitoring/README.md) for Prometheus alerts, Grafana dashboards and live verification.
+
+## Keep bot administration separate from proof generation
+
+Embedded gateways accept either the bot token or a 32-byte `webAppDataKey`
+Buffer derived with HMAC-SHA256 using `WebAppData` as the key and the exact
+bot token as the message. This key cannot administer the bot. It can sign
+Telegram session data, so restrict it to the trusted gateway. Rotate it
+whenever the bot token changes. Never include it in an app bundle or logs.

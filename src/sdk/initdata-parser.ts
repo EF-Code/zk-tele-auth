@@ -41,6 +41,12 @@ export class InitDataParser {
    * @returns boolean
    */
   static validateSignature(initDataQuery: string, botToken: string): boolean {
+    return InitDataParser.validateWithWebAppKey(initDataQuery, crypto.hmacSha256('WebAppData', botToken));
+  }
+
+  /** The derived key can sign initData. Keep it private, just like the bot token. */
+  static validateWithWebAppKey(initDataQuery: string, secretKey: Buffer): boolean {
+    if (!Buffer.isBuffer(secretKey) || secretKey.length !== 32) return false;
     const params = new URLSearchParams(initDataQuery);
     if (InitDataParser.hasDuplicateKeys(params)) return false;
     const hash = params.get('hash');
@@ -56,8 +62,6 @@ export class InitDataParser {
     });
     const dataCheckString = dataCheckArr.join('\n');
 
-    // Derive secret key: HMAC_SHA256("WebAppData", botToken)
-    const secretKey = crypto.hmacSha256('WebAppData', botToken);
     const calculatedHash = crypto.hmacSha256Hex(secretKey, dataCheckString);
 
     return crypto.timingSafeHexEqual(calculatedHash, hash);
