@@ -44,8 +44,28 @@ const address = server.address();
 const base = `http://127.0.0.1:${address.port}`;
 const body = JSON.stringify({ initData: signedInitData('123456789:token', Math.floor(Date.now() / 1000)) });
 const first = fetch(`${base}/v1/authentications`, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
-const second = fetch(`${base}/v1/authentications`, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
-await new Promise((resolve) => setTimeout(resolve, 100));
+async function waitFor(check) {
+  const deadline = performance.now() + 5000;
+  while (!check()) {
+    assert.ok(performance.now() < deadline, 'gateway state transition timed out');
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+}
+await waitFor(() => pool.rejects.length === 1);
+const post = (signal) => fetch(base + '/v1/authentications', {
+  method: 'POST', headers: { 'content-type': 'application/json' }, body, signal,
+});
+const controller = new AbortController();
+const cancelled = post(controller.signal);
+await waitFor(() => gateway.readiness().queuedProofs === 1);
+const busy = await post();
+assert.equal(busy.status, 429);
+assert.equal(busy.headers.get('retry-after'), '1');
+controller.abort();
+await assert.rejects(cancelled, { name: 'AbortError' });
+await waitFor(() => gateway.readiness().queuedProofs === 0);
+const second = post();
+await waitFor(() => gateway.readiness().queuedProofs === 1);
 const live = await fetch(`${base}/livez`);
 assert.equal(live.status, 200);
 assert.equal((await live.json()).status, 'ok');

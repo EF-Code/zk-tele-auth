@@ -82,7 +82,7 @@ export class ZkTeleAuthGateway {
   private enableExperimentalPriva: boolean;
   private exposeHttpErrors: boolean;
   private activeProofs = 0;
-  private queuedProofs = 0;
+  private get queuedProofs(): number { return this.proofSlotWaiters.length; }
   private proofSlotWaiters: Array<() => void> = [];
   private requestCount = 0;
   private rejectedRequestCount = 0;
@@ -203,29 +203,48 @@ export class ZkTeleAuthGateway {
     }
   }
 
-  private async acquireProofSlot(): Promise<void> {
+  private async acquireProofSlot(signal?: AbortSignal): Promise<void> {
+    signal?.throwIfAborted();
     if (this.activeProofs < this.maxConcurrentProofs) {
       this.activeProofs += 1;
       return;
     }
     if (this.queuedProofs >= this.maxQueueDepth) throw new Error('prover busy; retry later');
-    this.queuedProofs += 1;
-    await new Promise<void>((resolve) => this.proofSlotWaiters.push(resolve));
-    this.queuedProofs -= 1;
-    this.activeProofs += 1;
+    await new Promise<void>((resolve, reject) => {
+      const cleanup = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', abort);
+      };
+      const grant = () => {
+        cleanup();
+        resolve();
+      };
+      const cancel = (message: string) => {
+        const index = this.proofSlotWaiters.indexOf(grant);
+        if (index < 0) return;
+        this.proofSlotWaiters.splice(index, 1);
+        cleanup();
+        reject(new Error(message));
+      };
+      const abort = () => cancel('client disconnected');
+      const timer = setTimeout(() => cancel('proof queue timed out'), this.requestTimeoutMs);
+      signal?.addEventListener('abort', abort, { once: true });
+      this.proofSlotWaiters.push(grant);
+    });
   }
 
   private releaseProofSlot(): void {
-    this.activeProofs -= 1;
+    // Transfer the reservation directly so a new arrival cannot bypass the queue.
     const next = this.proofSlotWaiters.shift();
     if (next) next();
+    else this.activeProofs -= 1;
   }
 
   /**
    * Authenticate a raw Telegram initData query string and produce a proof.
    * @throws when the HMAC signature is invalid or proof generation fails.
    */
-  async handleAuthenticate(rawInitData: string): Promise<{
+  async handleAuthenticate(rawInitData: string, signal?: AbortSignal): Promise<{
     success: true;
     nullifierHash: string;
     proofPayload: ZkAuthProofPayload;
@@ -250,9 +269,12 @@ export class ZkTeleAuthGateway {
     }
     if (raw.auth_date > now + CLOCK_SKEW_SEC) throw new Error('initData auth_date is in the future');
     if (now - raw.auth_date > this.maxTokenAgeSec) throw new Error('Telegram initData expired');
-    await this.acquireProofSlot();
+    await this.acquireProofSlot(signal);
     try {
       const issuerKeyHash = await this.issuerKeyHash;
+      signal?.throwIfAborted();
+      const now = Math.floor(Date.now() / 1000);
+      if (now - raw.auth_date > this.maxTokenAgeSec) throw new Error('Telegram initData expired');
 
       const proofPayload = await this.withProofTimeout(this.proverPool.run({
         kind: 'authenticate',
@@ -300,7 +322,8 @@ export class ZkTeleAuthGateway {
    */
   async handlePrivaPurchaseAuthorization(
     rawInitData: string,
-    request: PrivaPurchaseAuthorizationRequest
+    request: PrivaPurchaseAuthorizationRequest,
+    signal?: AbortSignal
   ): Promise<{
     success: true;
     identityNullifier: string;
@@ -336,9 +359,13 @@ export class ZkTeleAuthGateway {
     if (request.expiryEpoch < now || request.expiryEpoch - now > this.maxAuthorizationTtlSec) {
       throw new Error('expiryEpoch is outside the gateway authorization window');
     }
-    await this.acquireProofSlot();
+    await this.acquireProofSlot(signal);
     try {
       const issuerKeyHash = await this.issuerKeyHash;
+      signal?.throwIfAborted();
+      const now = Math.floor(Date.now() / 1000);
+      if (now - raw.auth_date > this.maxTokenAgeSec) throw new Error('Telegram initData expired');
+      if (request.expiryEpoch < now) throw new Error('expiryEpoch is outside the gateway authorization window');
       const proofPayload = await this.withProofTimeout(this.proverPool.run({
         kind: 'priva',
         inputs: {
@@ -517,18 +544,23 @@ export class ZkTeleAuthGateway {
           if (typeof initData !== 'string') {
             throw new Error('body must include a string "initData" field');
           }
+          const controller = new AbortController();
+          res.once('close', () => controller.abort());
           const result = isExperimentalPriva
-            ? await this.handlePrivaPurchaseAuthorization(initData, parsed as unknown as PrivaPurchaseAuthorizationRequest)
-            : await this.handleAuthenticate(initData);
+            ? await this.handlePrivaPurchaseAuthorization(initData, parsed as unknown as PrivaPurchaseAuthorizationRequest, controller.signal)
+            : await this.handleAuthenticate(initData, controller.signal);
+          if (res.destroyed) return;
           this.completedRequestCount += 1;
           ended = true;
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify(result));
         } catch (err) {
+          if (res.destroyed) return;
           const message = err instanceof Error ? err.message : String(err);
           const status = message.startsWith('prover busy') ? 429 : message.includes('timed out') ? 504 : message.startsWith('Invalid Telegram') ? 401 : 422;
           this.failedRequestCount += 1;
           ended = true;
+          if (status === 429) res.setHeader('Retry-After', '1');
           res.writeHead(status, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({
             error: this.exposeHttpErrors ? message : 'request rejected',
