@@ -44,3 +44,4 @@ try {
   await gateway.close();
   await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 }
+await import('./gateway-rate-limit.mjs');

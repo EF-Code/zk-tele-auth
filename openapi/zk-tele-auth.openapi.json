@@ -100,7 +100,7 @@
       "TelegramRejected": { "description": "Telegram signature or freshness rejected", "headers": { "X-Request-Id": { "$ref": "#/components/headers/XRequestId" } }, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GatewayError" } } } },
       "UnsupportedMediaType": { "description": "Request must be JSON", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GatewayError" } } } },
       "RequestRejected": { "description": "Request schema, proof, or policy rejected", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GatewayError" } } } },
-      "ProverBusy": { "description": "Bounded prover queue is full", "headers": { "Retry-After": { "schema": { "type": "string" } } }, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GatewayError" } } } },
+      "ProverBusy": { "description": "Admission budget exhausted (RATE_LIMITED) or prover queue full (PROVER_BUSY)", "headers": { "Retry-After": { "schema": { "type": "string" } } }, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GatewayError" } } } },
       "Unavailable": { "description": "Gateway draining or prover worker unavailable", "headers": { "Retry-After": { "schema": { "type": "string" } } }, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GatewayError" } } } },
       "ProofTimeout": { "description": "Queue wait or proof generation timed out", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GatewayError" } } } },
       "ExperimentalDisabled": { "description": "Experimental Priva route is disabled", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GatewayError" } } } }

@@ -1,3 +1,4 @@
+import { AdmissionBudget } from './rate-limit.js';
 import { structuredLog } from './secrets.js';
 import { DurationHistogram } from './metrics.js';
 import * as http from 'http';
@@ -24,6 +25,8 @@ export interface ZkTeleAuthGatewayOptions {
   headersTimeoutMs?: number;
   keepAliveTimeoutMs?: number;
   maxQueueDepth?: number;
+  /** Optional shared HTTP admission budget across all proof routes. */
+  rateLimit?: { perMinute: number; burst: number };
   proofTimeoutMs?: number;
   expectedIssuerKeyHash?: string;
   maxAuthorizationTtlSec?: number;
@@ -89,6 +92,8 @@ export class ZkTeleAuthGateway {
   private get queuedProofs(): number { return this.proofSlotWaiters.length; }
   private proofSlotWaiters: Array<() => void> = [];
   private readonly requestLogger?: (line: string) => void;
+  private readonly admission?: AdmissionBudget;
+  private rateLimited = 0;
   private logFailures = 0;
   private requestCount = 0;
   private rejectedRequestCount = 0;
@@ -108,6 +113,7 @@ export class ZkTeleAuthGateway {
   private drainWaiters = new Set<() => void>();
 
   constructor(options: ZkTeleAuthGatewayOptions) {
+    if (options.rateLimit) this.admission = new AdmissionBudget(options.rateLimit.perMinute, options.rateLimit.burst);
     this.requestLogger = options.requestLogger;
     if (!options.botToken) throw new Error('botToken is required');
     if (!options.appDomain?.trim()) throw new Error('appDomain is required');
@@ -482,6 +488,7 @@ export class ZkTeleAuthGateway {
       if (req.method === 'GET' && pathname === '/metrics') {
         res.writeHead(200, { 'Content-Type': 'text/plain; version=0.0.4; charset=utf-8' });
         res.end([
+          `zk_tele_auth_rate_limited_total ${this.rateLimited}`,
           `zk_tele_auth_log_failures_total ${this.logFailures}`,
           `zk_tele_auth_requests_total ${this.requestCount}`,
           `zk_tele_auth_requests_completed_total ${this.completedRequestCount}`,
@@ -550,6 +557,14 @@ export class ZkTeleAuthGateway {
         this.rejectedRequestCount += 1;
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'origin is not allowed', code: 'CORS_ORIGIN_DENIED', requestId }));
+        return;
+      }
+      const retryAfter = this.admission?.take();
+      if (retryAfter) {
+        this.rateLimited++;
+        this.rejectedRequestCount++;
+        res.writeHead(429, { 'Content-Type': 'application/json', 'Retry-After': String(retryAfter) });
+        res.end(JSON.stringify({ error: 'rate limit exceeded', code: 'RATE_LIMITED', requestId }));
         return;
       }
       if (this.activeProofs + this.queuedProofs >= this.maxConcurrentProofs + this.maxQueueDepth) {
