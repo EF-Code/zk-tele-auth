@@ -6,6 +6,20 @@ menu button. The [public website](https://zk-tele-auth-testnet.vercel.app/)
 needs a Telegram launch for signed session data. The demo uses development
 artifacts and the TON testnet canary policy. Never use it for real assets.
 
+## Save a proof
+
+Tap **Download proof** within two minutes of generation to request Telegram's
+native download prompt on supported clients (Bot API 8.0+). Confirm the
+prompt and check Downloads for `telegram-proof.json`. Older clients and
+expired links use a local file download. **Copy proof** works independently
+of the link. If clipboard access is denied, select and copy the displayed JSON.
+
+The Vercel function encrypts the verified proof and a two-minute expiry into
+a bearer link. Telegram gets this link when the user requests a download.
+Anyone with the link can fetch the proof until the link expires. Keep URLs,
+request logs and clipboard contents private. The link contains no Telegram
+session data. Link expiry does not change the lifetime of a saved proof.
+
 ## Run locally
 
 From the repository root:
@@ -68,7 +82,7 @@ node examples/telegram-mini-app/package-vercel.mjs
 ```
 
 Deploy only the fresh directory printed by the last command to the
-`zk-tele-auth-testnet` project. The package contains the static client, two
+`zk-tele-auth-testnet` project. The package contains the static client, three
 Node functions, locked dependencies and the three runtime artifacts checked
 against the canary manifest. Uploading the repository or all of `build/`
 could disclose unrelated files. The Vercel production domain hosts the
@@ -80,6 +94,7 @@ Use sensitive, production-only project variables and redeploy after rotation.
 | --- | --- |
 | `TELEGRAM_WEB_APP_KEY_HEX` | Lowercase hex HMAC-SHA256 with key `WebAppData` and the bot token as the message. Treat it as a signing secret. |
 | `TESTNET_ISSUER_SECRET` | Decimal field element matching the issuer commitment in `deployments/testnet/telegram-canary.json`. |
+| `PROOF_DOWNLOAD_KEY_HEX` | Independent 32 random bytes encoded as lowercase hex for AES-256-GCM tickets. Rotation invalidates pending links. |
 | `TELEGRAM_WEBHOOK_SECRET` | Independent 32 random bytes encoded as lowercase hex. |
 
 Keep the bot token and wallet keys off Vercel. The authentication function

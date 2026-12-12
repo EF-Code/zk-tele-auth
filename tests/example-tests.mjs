@@ -92,4 +92,5 @@ try {
 await import('./telegram-menu-tests.mjs');
 await import('./telegram-start-tests.mjs');
 await import('./telegram-download-tests.mjs');
+await import('./telegram-export-tests.mjs');
 process.exit(0);

@@ -32,3 +32,6 @@ footer p { font-size: .9rem; margin-top: 12px }
   .shield { width: 110px }
   dl div { padding-block: 10px }
 }
+
+#copy { margin-top: 8px; padding: 11px; background: transparent; border: 1px solid #99bfe8; color: #004bb4; font-size: 1rem }
+#proof { width: 100%; margin-top: 10px; padding: 10px; border-radius: 10px; border: 1px solid #99bfe8; font: 16px monospace; overflow-wrap: anywhere }
