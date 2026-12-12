@@ -8,6 +8,7 @@ const child = spawn(process.execPath, ['examples/telegram-mini-app/server.mjs'],
     ...process.env,
     NODE_ENV: 'development',
     TELEGRAM_BOT_TOKEN: '123456789:example-token',
+    TELEGRAM_BOT_USERNAME: 'ExampleTestBot',
     ZK_TELE_AUTH_ISSUER_SECRET: '123456789',
     ZK_TELE_AUTH_APP_DOMAIN: 'telegram-mini-app.local',
     ZK_TELE_AUTH_CORS_ORIGIN: 'http://127.0.0.1:3000',
@@ -62,6 +63,10 @@ try {
   const page = await fetch('http://127.0.0.1:3000/');
   assert.equal(page.status, 200);
   assert.match(await page.text(), /Telegram authentication example/);
+  const config = await fetch('http://127.0.0.1:3000/config.json');
+  assert.deepEqual(await config.json(), { username: 'ExampleTestBot', maxTokenAgeSec: 3600 });
+  const css = await fetch('http://127.0.0.1:3000/style.css');
+  assert.match(css.headers.get('content-type'), /^text\/css/);
   const app = await fetch('http://127.0.0.1:3000/app.js');
   const script = await app.text();
   assert.match(script, /window.location.origin/);

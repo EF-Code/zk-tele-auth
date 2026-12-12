@@ -2,17 +2,56 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>zk-tele-auth Mini App example</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <meta name="referrer" content="no-referrer">
+    <meta name="theme-color" content="#edf6ff">
+    <title>ZK Tele Auth · Telegram authentication example</title>
+    <link rel="stylesheet" href="/style.css">
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script type="module" src="/app.js"></script>
   </head>
   <body>
     <main>
-      <h1>Telegram authentication example</h1>
-      <p id="status">Waiting for Telegram Mini App context.</p>
-      <button id="authenticate" type="button">Authenticate</button>
-      <pre id="result" aria-live="polite"></pre>
+      <header>
+        <svg viewBox="0 0 48 44" width="38" aria-hidden="true">
+          <path fill="#086aff" d="M0 23 47 1 35 43 21 33 15 39 16 27Z"/>
+          <path fill="#60b5ff" d="m47 1-31 26-1 12 7-9Z"/>
+        </svg>
+        <strong>ZK Tele Auth</strong>
+        <span>TON testnet</span>
+      </header>
+      <section aria-live="polite">
+        <svg class="shield" viewBox="0 0 240 240" aria-hidden="true">
+          <g fill="none" stroke="#aad1ff"><circle cx="120" cy="120" r="116"/><circle cx="120" cy="120" r="95"/></g>
+          <g fill="#0676ff"><circle cx="5" cy="105" r="4.5"/><circle cx="194" cy="31" r="4.5"/><circle cx="193" cy="210" r="4.5"/></g>
+          <clipPath id="silhouette"><path d="M120 49Q89 65 56 75L57 120Q57 164 120 202Q181 165 182 120L183 74Q150 64 120 49Z"/></clipPath>
+          <g clip-path="url(#silhouette)">
+            <path fill="#0573ff" d="M55 48h130v155H55z"/>
+            <path fill="#0054e7" d="M120 48h65v155h-65z"/>
+            <path fill="#0043bf" d="M120 177 185 142v61h-65z"/>
+            <path fill="#2197ff" d="M55 65 98 106 55 145z"/>
+            <path fill="#50afff" d="M55 48h65v46l-22 12-43-31Z"/>
+            <path fill="#3287ff" d="M120 48h65v26l-65 20Z"/>
+          </g>
+          <path d="m97 125 16 16 36-36" fill="none" stroke="white" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <h1 id="title">Prove your identity</h1>
+        <p id="status">Create a proof that keeps your Telegram ID private on TON.</p>
+      </section>
+      <dl>
+        <div>
+          <dt><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M10 18h4"/></svg>Telegram session</dt>
+          <dd id="session">Checking…</dd>
+        </div>
+        <div>
+          <dt><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6h5"/></svg><span id="time-label">Network</span></dt>
+          <dd id="time">Testnet</dd>
+        </div>
+      </dl>
+      <footer>
+        <button id="authenticate" disabled>Create proof</button>
+        <p id="note">No wallet or transaction required.</p>
+      </footer>
     </main>
-    <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <script type="module" src="/app.js"></script>
   </body>
 </html>

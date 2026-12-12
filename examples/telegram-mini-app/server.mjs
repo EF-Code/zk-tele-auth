@@ -25,15 +25,23 @@ const files = new Map([
   ['/', path.join(publicRoot, 'index.html')],
   ['/index.html', path.join(publicRoot, 'index.html')],
   ['/app.js', path.join(publicRoot, 'app.js')],
+  ['/style.css', path.join(publicRoot, 'style.css')],
   ['/client.js', path.join(root, 'dist/client/client.js')],
   ['/types.js', path.join(root, 'dist/client/types.js')],
 ]);
 
+const username = process.env.TELEGRAM_BOT_USERNAME || 'ZkTeleAuthBot';
+if (!/^[a-zA-Z0-9_]{5,32}$/.test(username)) throw new Error('Invalid Telegram bot username');
 const staticServer = http.createServer((request, response) => {
   const pathname = request.url?.split('?', 1)[0];
   // Forward only the Mini App authentication route. Keep metrics and probes private.
   if (pathname === '/v1/authentications' && ['POST', 'OPTIONS'].includes(request.method)) {
     gatewayServer.emit('request', request, response);
+    return;
+  }
+  if (pathname === '/config.json' && request.method === 'GET') {
+    response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    response.end(JSON.stringify({ username, maxTokenAgeSec: gatewayConfig.maxTokenAgeSec }));
     return;
   }
   const file = files.get(pathname);
@@ -42,7 +50,7 @@ const staticServer = http.createServer((request, response) => {
     response.end('not found');
     return;
   }
-  const contentType = file.endsWith('.html') ? 'text/html; charset=utf-8' : 'text/javascript; charset=utf-8';
+  const contentType = file.endsWith('.css') ? 'text/css; charset=utf-8' : file.endsWith('.html') ? 'text/html; charset=utf-8' : 'text/javascript; charset=utf-8';
   response.writeHead(200, { 'Content-Type': contentType, 'Cache-Control': 'no-store' });
   response.end(fs.readFileSync(file));
 });
