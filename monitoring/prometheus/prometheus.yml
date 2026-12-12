@@ -1,0 +1,12 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - gateway.rules.yml
+
+scrape_configs:
+  - job_name: zk-tele-auth
+    scrape_timeout: 5s
+    static_configs:
+      - targets: ['gateway:8080']

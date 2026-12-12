@@ -1,0 +1,49 @@
+groups:
+  - name: zk-tele-auth
+    rules:
+      - alert: GatewayUnreachable
+        expr: up{job="zk-tele-auth"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Cannot scrape {{ $labels.instance }}. Check process health and scrape connectivity.'
+      - alert: GatewayNotReady
+        expr: zk_tele_auth_ready{job="zk-tele-auth"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: '{{ $labels.instance }} is not ready. Check startup policy and artifact logs.'
+      - alert: GatewayCapacityExhausted
+        expr: increase(zk_tele_auth_prover_busy_total{job="zk-tele-auth"}[5m]) >= 5
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: '{{ $labels.instance }} is rejecting work. Compare queue latency and CPU before scaling.'
+      - alert: GatewayProofTimeouts
+        expr: increase(zk_tele_auth_proof_timeouts_total{job="zk-tele-auth"}[5m]) + increase(zk_tele_auth_queue_timeouts_total{job="zk-tele-auth"}[5m]) >= 2
+        labels:
+          severity: warning
+        annotations:
+          summary: '{{ $labels.instance }} has repeated timeouts. Compare execution and queue waits.'
+      - alert: GatewayWorkerChurn
+        expr: increase(zk_tele_auth_workers_retired_total{job="zk-tele-auth"}[5m]) >= 3
+        labels:
+          severity: warning
+        annotations:
+          summary: '{{ $labels.instance }} keeps losing workers. Check memory limits, timeouts and child exits.'
+      - alert: GatewayWorkerTelemetryMissing
+        expr: zk_tele_auth_workers_reporting{job="zk-tele-auth"} < zk_tele_auth_workers{job="zk-tele-auth"}
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: '{{ $labels.instance }} has stale worker samples. Check blocked workers and IPC.'
+      - alert: GatewayLogFailures
+        expr: increase(zk_tele_auth_log_failures_total{job="zk-tele-auth"}[5m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: '{{ $labels.instance }} failed to emit request logs. Check the configured logger.'

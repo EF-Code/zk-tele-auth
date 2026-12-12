@@ -1,0 +1,90 @@
+rule_files:
+  - gateway.rules.yml
+evaluation_interval: 15s
+tests:
+  - name: Failures are isolated per target and clear after recovery
+    interval: 15s
+    input_series:
+      - series: 'up{job="zk-tele-auth",instance="down"}'
+        values: '0+0x8 1+0x8'
+      - series: 'up{job="another",instance="other"}'
+        values: '0+0x20'
+      - series: 'zk_tele_auth_ready{job="zk-tele-auth",instance="starting"}'
+        values: '0+0x8 1+0x8'
+      - series: 'zk_tele_auth_workers{job="zk-tele-auth",instance="stale"}'
+        values: '2+0x16'
+      - series: 'zk_tele_auth_workers_reporting{job="zk-tele-auth",instance="stale"}'
+        values: '1+0x8 2+0x8'
+    alert_rule_test:
+      - eval_time: 45s
+        alertname: GatewayUnreachable
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: GatewayUnreachable
+        exp_alerts:
+          - exp_labels: {job: zk-tele-auth, instance: down, severity: critical}
+            exp_annotations:
+              summary: 'Cannot scrape down. Check process health and scrape connectivity.'
+      - eval_time: 2m
+        alertname: GatewayNotReady
+        exp_alerts:
+          - exp_labels: {job: zk-tele-auth, instance: starting, severity: critical}
+            exp_annotations:
+              summary: 'starting is not ready. Check startup policy and artifact logs.'
+      - eval_time: 2m
+        alertname: GatewayWorkerTelemetryMissing
+        exp_alerts:
+          - exp_labels: {job: zk-tele-auth, instance: stale, severity: warning}
+            exp_annotations:
+              summary: 'stale has stale worker samples. Check blocked workers and IPC.'
+      - eval_time: 3m
+        alertname: GatewayUnreachable
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: GatewayNotReady
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: GatewayWorkerTelemetryMissing
+        exp_alerts: []
+  - name: Capacity failures, timeouts, retirements and logger errors
+    interval: 15s
+    input_series:
+      - series: 'zk_tele_auth_prover_busy_total{job="zk-tele-auth",instance="gw"}'
+        values: '0+1x20'
+      - series: 'zk_tele_auth_rate_limited_total{job="zk-tele-auth",instance="limited"}'
+        values: '0+100x20'
+      - series: 'zk_tele_auth_prover_busy_total{job="zk-tele-auth",instance="limited"}'
+        values: '10+0x8 0+0x12'
+      - series: 'zk_tele_auth_proof_timeouts_total{job="zk-tele-auth",instance="gw"}'
+        values: '0+0x8 1+0x12'
+      - series: 'zk_tele_auth_queue_timeouts_total{job="zk-tele-auth",instance="gw"}'
+        values: '0+0x10 1+0x10'
+      - series: 'zk_tele_auth_workers_retired_total{job="zk-tele-auth",instance="gw"}'
+        values: '0+0x8 3+0x12'
+      - series: 'zk_tele_auth_log_failures_total{job="zk-tele-auth",instance="gw"}'
+        values: '0+0x8 1+0x12'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: GatewayCapacityExhausted
+        exp_alerts:
+          - exp_labels: {job: zk-tele-auth, instance: gw, severity: warning}
+            exp_annotations:
+              summary: 'gw is rejecting work. Compare queue latency and CPU before scaling.'
+      - eval_time: 5m
+        alertname: GatewayProofTimeouts
+        exp_alerts:
+          - exp_labels: {job: zk-tele-auth, instance: gw, severity: warning}
+            exp_annotations:
+              summary: 'gw has repeated timeouts. Compare execution and queue waits.'
+      - eval_time: 5m
+        alertname: GatewayWorkerChurn
+        exp_alerts:
+          - exp_labels: {job: zk-tele-auth, instance: gw, severity: warning}
+            exp_annotations:
+              summary: 'gw keeps losing workers. Check memory limits, timeouts and child exits.'
+      - eval_time: 5m
+        alertname: GatewayLogFailures
+        exp_alerts:
+          - exp_labels: {job: zk-tele-auth, instance: gw, severity: warning}
+            exp_annotations:
+              summary: 'gw failed to emit request logs. Check the configured logger.'
