@@ -1,10 +1,18 @@
 import { ZkTeleAuthGateway } from '../dist/gateway/server.js';
+import { issueDownload } from '../lib/download.js';
 import policy from '../canary.json' with { type: 'json' };
+
+class MiniAppGateway extends ZkTeleAuthGateway {
+  async handleAuthenticate(...args) {
+    const result = await super.handleAuthenticate(...args);
+    return { ...result, download: issueDownload(result.proofPayload) };
+  }
+}
 
 async function createHandler() {
   const key = process.env.TELEGRAM_WEB_APP_KEY_HEX;
   if (!/^[a-f0-9]{64}$/.test(key ?? '')) throw new Error('Invalid verification key');
-  const gateway = new ZkTeleAuthGateway({
+  const gateway = new MiniAppGateway({
     webAppDataKey: Buffer.from(key, 'hex'),
     issuerSecret: process.env.TESTNET_ISSUER_SECRET,
     expectedIssuerKeyHash: policy.issuerKeyHash,
