@@ -1,3 +1,4 @@
+import { DurationHistogram } from './metrics.js';
 import * as http from 'http';
 import * as crypto from 'node:crypto';
 import { InitDataParser } from '../sdk/initdata-parser.js';
@@ -88,6 +89,10 @@ export class ZkTeleAuthGateway {
   private rejectedRequestCount = 0;
   private completedRequestCount = 0;
   private failedRequestCount = 0;
+  private readonly proofDuration = new DurationHistogram('zk_tele_auth_proof_duration_seconds');
+  private readonly queueDuration = new DurationHistogram('zk_tele_auth_queue_wait_seconds');
+  private queueTimeouts = 0;
+  private queueCancellations = 0;
   private proofTimeoutCount = 0;
   private workerFailureCount = 0;
   private artifactOpts: ProofArtifactOptions;
@@ -193,6 +198,7 @@ export class ZkTeleAuthGateway {
   }
 
   private async withProofTimeout<T>(work: Promise<T>): Promise<T> {
+    const start = performance.now();
     let timer: NodeJS.Timeout | undefined;
     try {
       return await Promise.race([
@@ -205,6 +211,7 @@ export class ZkTeleAuthGateway {
       if (message.includes('prover worker')) this.workerFailureCount += 1;
       throw error;
     } finally {
+      this.proofDuration.recordSince(start);
       if (timer) clearTimeout(timer);
     }
   }
@@ -217,7 +224,9 @@ export class ZkTeleAuthGateway {
     }
     if (this.queuedProofs >= this.maxQueueDepth) throw new Error('prover busy; retry later');
     await new Promise<void>((resolve, reject) => {
+      const start = performance.now();
       const cleanup = () => {
+        this.queueDuration.recordSince(start);
         clearTimeout(timer);
         signal?.removeEventListener('abort', abort);
       };
@@ -229,6 +238,8 @@ export class ZkTeleAuthGateway {
         const index = this.proofSlotWaiters.indexOf(grant);
         if (index < 0) return;
         this.proofSlotWaiters.splice(index, 1);
+        if (signal?.aborted) this.queueCancellations++;
+        else this.queueTimeouts++;
         cleanup();
         reject(new Error(message));
       };
@@ -469,6 +480,14 @@ export class ZkTeleAuthGateway {
           `zk_tele_auth_requests_completed_total ${this.completedRequestCount}`,
           `zk_tele_auth_requests_failed_total ${this.failedRequestCount}`,
           `zk_tele_auth_requests_rejected_total ${this.rejectedRequestCount}`,
+          `zk_tele_auth_in_flight_requests ${this.inFlightRequests}`,
+          `zk_tele_auth_queued_proofs ${this.queuedProofs}`,
+          `zk_tele_auth_max_queue_depth ${this.maxQueueDepth}`,
+          `zk_tele_auth_max_concurrent_proofs ${this.maxConcurrentProofs}`,
+          `zk_tele_auth_queue_timeouts_total ${this.queueTimeouts}`,
+          `zk_tele_auth_queue_cancellations_total ${this.queueCancellations}`,
+          ...this.proofDuration.lines(),
+          ...this.queueDuration.lines(),
           `zk_tele_auth_active_proofs ${this.activeProofs}`,
           `zk_tele_auth_proof_timeouts_total ${this.proofTimeoutCount}`,
           `zk_tele_auth_worker_failures_total ${this.workerFailureCount}`,

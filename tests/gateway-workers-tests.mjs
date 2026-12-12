@@ -36,6 +36,7 @@ const gateway = new ZkTeleAuthGateway({
   appDomain: 'dapp.example',
   maxConcurrentProofs: 1,
   maxQueueDepth: 1,
+  requestTimeoutMs: 1000,
   proverPool: pool,
 });
 const server = gateway.createServer();
@@ -64,11 +65,26 @@ assert.equal(busy.headers.get('retry-after'), '1');
 controller.abort();
 await assert.rejects(cancelled, { name: 'AbortError' });
 await waitFor(() => gateway.readiness().queuedProofs === 0);
+const expired = await post();
+assert.equal(expired.status, 504);
+assert.equal(pool.rejects.length, 1);
 const second = post();
 await waitFor(() => gateway.readiness().queuedProofs === 1);
 const live = await fetch(`${base}/livez`);
 assert.equal(live.status, 200);
 assert.equal((await live.json()).status, 'ok');
+const metrics = await (await fetch(base + '/metrics')).text();
+for (const metric of ['queued_proofs 1', 'active_proofs 1', 'queue_timeouts_total 1',
+  'queue_cancellations_total 1', 'queue_wait_seconds_count 2', 'queue_wait_seconds_bucket{le="+Inf"} 2']) {
+  assert.ok(metrics.includes('zk_tele_auth_' + metric + '\n'), metric);
+}
+pool.rejects.shift()(new Error('prover worker failed'));
+await first;
+await waitFor(() => pool.rejects.length === 1);
+const recovered = await (await fetch(base + '/metrics')).text();
+assert.match(recovered, /zk_tele_auth_proof_duration_seconds_count 1\n/);
+assert.match(recovered, /zk_tele_auth_worker_failures_total 1\n/);
+assert.match(recovered, /zk_tele_auth_queued_proofs 0\n/);
 gateway.stopAccepting();
 await gateway.close();
 await Promise.allSettled([first, second]);
