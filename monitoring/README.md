@@ -6,6 +6,12 @@ Docker needs enough space for the gateway build, both monitoring images and
 their writable layers. The Docker VFS storage driver copies complete layers
 and can require considerably more space than overlay storage.
 
+Prometheus and Grafana read their configuration through read-only bind
+mounts. On a checkout created with umask 077, grant the container users
+read access to the public monitoring files before starting Compose. For
+example, run `chmod -R a+rX monitoring/prometheus monitoring/grafana`.
+Keep credentials outside those directories.
+
 ## Start and verify
 
 Run these commands from the repository root in Bash with Docker Compose v2,
