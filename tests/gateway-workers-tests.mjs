@@ -62,7 +62,7 @@ const live = await fetch(`${base}/livez`);
 assert.equal(live.status, 200);
 assert.equal((await live.json()).status, 'ok');
 const metrics = await (await fetch(base + '/metrics')).text();
-for (const metric of ['queued_proofs 1', 'active_proofs 1', 'queue_timeouts_total 1',
+for (const metric of ['prover_busy_total 1', 'rate_limited_total 0', 'success_duration_seconds_count 0', 'queued_proofs 1', 'active_proofs 1', 'queue_timeouts_total 1',
   'queue_cancellations_total 1', 'queue_wait_seconds_count 2', 'queue_wait_seconds_bucket{le="+Inf"} 2']) {
   assert.ok(metrics.includes('zk_tele_auth_' + metric + '\n'), metric);
 }

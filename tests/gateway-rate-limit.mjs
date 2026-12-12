@@ -34,6 +34,7 @@ try {
   assert.equal((await response.json()).code, 'RATE_LIMITED');
   assert.equal((await fetch(base + '/livez')).status, 200);
   const metrics = await (await fetch(base + '/metrics')).text();
+  assert.match(metrics, /zk_tele_auth_prover_busy_total 0\n/);
   assert.match(metrics, /zk_tele_auth_rate_limited_total 1\n/);
 } finally {
   server.close();

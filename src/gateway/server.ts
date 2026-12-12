@@ -94,6 +94,8 @@ export class ZkTeleAuthGateway {
   private readonly requestLogger?: (line: string) => void;
   private readonly admission?: AdmissionBudget;
   private rateLimited = 0;
+  private busyResponses = 0;
+  private readonly successDuration = new DurationHistogram('zk_tele_auth_success_duration_seconds');
   private logFailures = 0;
   private requestCount = 0;
   private rejectedRequestCount = 0;
@@ -488,6 +490,8 @@ export class ZkTeleAuthGateway {
       if (req.method === 'GET' && pathname === '/metrics') {
         res.writeHead(200, { 'Content-Type': 'text/plain; version=0.0.4; charset=utf-8' });
         res.end([
+          ...this.successDuration.lines(),
+          `zk_tele_auth_prover_busy_total ${this.busyResponses}`,
           `zk_tele_auth_rate_limited_total ${this.rateLimited}`,
           `zk_tele_auth_log_failures_total ${this.logFailures}`,
           `zk_tele_auth_requests_total ${this.requestCount}`,
@@ -559,6 +563,7 @@ export class ZkTeleAuthGateway {
         res.end(JSON.stringify({ error: 'origin is not allowed', code: 'CORS_ORIGIN_DENIED', requestId }));
         return;
       }
+      const received = performance.now();
       const retryAfter = this.admission?.take();
       if (retryAfter) {
         this.rateLimited++;
@@ -568,6 +573,7 @@ export class ZkTeleAuthGateway {
         return;
       }
       if (this.activeProofs + this.queuedProofs >= this.maxConcurrentProofs + this.maxQueueDepth) {
+        this.busyResponses++;
         this.rejectedRequestCount += 1;
         res.writeHead(429, { 'Content-Type': 'application/json', 'Retry-After': '1' });
         res.end(JSON.stringify({ error: 'prover busy; retry later', code: 'PROVER_BUSY' }));
@@ -612,7 +618,10 @@ export class ZkTeleAuthGateway {
             ? await this.handlePrivaPurchaseAuthorization(initData, parsed as unknown as PrivaPurchaseAuthorizationRequest, controller.signal)
             : await this.handleAuthenticate(initData, controller.signal);
           if (res.destroyed) return;
-          this.completedRequestCount += 1;
+          res.once('finish', () => {
+            this.completedRequestCount += 1;
+            this.successDuration.recordSince(received);
+          });
           ended = true;
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify(result));
@@ -625,8 +634,12 @@ export class ZkTeleAuthGateway {
               ? [503, 'PROVER_UNAVAILABLE'] as const
             : message.startsWith('Invalid Telegram') ? [401, 'TELEGRAM_AUTH_REJECTED'] as const
             : [422, 'REQUEST_REJECTED'] as const;
-          if (status === 429) this.rejectedRequestCount += 1;
-          else this.failedRequestCount += 1;
+          if (status === 429) {
+            this.busyResponses++;
+            this.rejectedRequestCount += 1;
+          } else {
+            this.failedRequestCount += 1;
+          }
           ended = true;
           if (status === 429 || status === 503) res.setHeader('Retry-After', '1');
           res.writeHead(status, { 'Content-Type': 'application/json' });

@@ -61,6 +61,11 @@ Scrape `/metrics` over the internal network. All names below use the
 - `proof_duration_seconds` includes failed attempts and excludes the
   gateway's verification step. Rising `proof_timeouts_total` or
   `worker_failures_total` warrants checking CPU and memory pressure.
+- `success_duration_seconds` measures successful API requests from admission
+  checks through HTTP response finish. It includes upload, queueing, proof
+  generation and verification. It excludes network delivery to the client.
+- `prover_busy_total` counts 429 responses caused by capacity exhaustion.
+  Compare with `rate_limited_total` to identify the reason for throttling.
 - `in_flight_requests` includes the scrape itself. `log_failures_total`
   counts synchronous logger exceptions.
 

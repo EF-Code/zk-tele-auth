@@ -33,6 +33,9 @@ try {
   });
   assert.equal(response.status, 200);
   assert.equal((await response.json()).success, true);
+  const metrics = await (await fetch('http://127.0.0.1:' + port + '/metrics')).text();
+  assert.match(metrics, /zk_tele_auth_success_duration_seconds_count 1\n/);
+  assert.match(metrics, /zk_tele_auth_requests_completed_total 1\n/);
   child.kill('SIGTERM');
   const timer = setTimeout(() => child.kill('SIGKILL'), 5000);
   const result = await exited;
