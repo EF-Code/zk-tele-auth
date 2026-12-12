@@ -489,7 +489,19 @@ export class ZkTeleAuthGateway {
       }
       if (req.method === 'GET' && pathname === '/metrics') {
         res.writeHead(200, { 'Content-Type': 'text/plain; version=0.0.4; charset=utf-8' });
+        const cpu = process.cpuUsage();
+        const pool = this.proverPool.resources?.();
         res.end([
+          `zk_tele_auth_ready ${this.ready ? 1 : 0}`,
+          `zk_tele_auth_gateway_rss_bytes ${process.memoryUsage.rss()}`,
+          `zk_tele_auth_gateway_cpu_seconds_total ${(cpu.user + cpu.system) / 1e6}`,
+          ...(pool ? [
+            `zk_tele_auth_workers ${pool.workers}`,
+            `zk_tele_auth_workers_reporting ${pool.reporting}`,
+            `zk_tele_auth_workers_rss_bytes ${pool.rss}`,
+            `zk_tele_auth_workers_cpu_seconds_total ${pool.cpuSeconds}`,
+            `zk_tele_auth_workers_retired_total ${pool.retired}`,
+          ] : []),
           ...this.successDuration.lines(),
           `zk_tele_auth_prover_busy_total ${this.busyResponses}`,
           `zk_tele_auth_rate_limited_total ${this.rateLimited}`,

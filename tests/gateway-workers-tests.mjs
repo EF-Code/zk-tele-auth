@@ -62,6 +62,7 @@ const live = await fetch(`${base}/livez`);
 assert.equal(live.status, 200);
 assert.equal((await live.json()).status, 'ok');
 const metrics = await (await fetch(base + '/metrics')).text();
+assert.doesNotMatch(metrics, /zk_tele_auth_workers_rss_bytes/);
 for (const metric of ['prover_busy_total 1', 'rate_limited_total 0', 'success_duration_seconds_count 0', 'queued_proofs 1', 'active_proofs 1', 'queue_timeouts_total 1',
   'queue_cancellations_total 1', 'queue_wait_seconds_count 2', 'queue_wait_seconds_bucket{le="+Inf"} 2']) {
   assert.ok(metrics.includes('zk_tele_auth_' + metric + '\n'), metric);
@@ -97,6 +98,17 @@ try {
   assert.equal(workers.activeJobs, 0);
   assert.equal(workers.queuedJobs, 0);
   assert.equal(workers.workerCount, 1);
+  assert.equal(workers.resources().retired, 1);
+  await waitFor(() => workers.resources().reporting === 1);
+  const before = workers.resources();
+  assert.ok(before.rss > 0 && before.cpuSeconds > 0);
+  workers.slots[0].worker.kill('SIGKILL');
+  await waitFor(() => workers.workerCount === 0);
+  const after = workers.resources();
+  assert.equal(after.rss, 0);
+  assert.equal(after.reporting, 0);
+  assert.ok(after.cpuSeconds >= before.cpuSeconds);
+  assert.equal(after.retired, 2);
 } finally {
   const closing = workers.close();
   assert.equal(workers.close(), closing);

@@ -21,7 +21,21 @@ export interface ProverPoolOptions {
   jobTimeoutMs: number;
 }
 
+interface ResourceSample {
+  kind: 'resources';
+  rss: number;
+  cpuMicros: number;
+}
+
+interface JobResult {
+  jobId: number;
+  ok: boolean;
+  result?: ZkAuthProofPayload | PrivaPurchaseAuthProofPayload;
+  error?: string;
+}
+
 export interface ProverExecutor {
+  resources?(): { workers: number; reporting: number; rss: number; cpuSeconds: number; retired: number };
   run(job: AuthenticateProverJob): Promise<ZkAuthProofPayload>;
   run(job: PrivaProverJob): Promise<PrivaPurchaseAuthProofPayload>;
   close(): Promise<void>;
@@ -38,6 +52,7 @@ interface PendingJob {
 interface WorkerSlot {
   worker: ChildProcess;
   current?: PendingJob;
+  usage?: ResourceSample & { receivedAt: number };
 }
 
 /**
@@ -49,6 +64,8 @@ export class ProverPool implements ProverExecutor {
   private readonly options: ProverPoolOptions;
   private readonly slots: WorkerSlot[] = [];
   private readonly queue: PendingJob[] = [];
+  private retired = 0;
+  private cpuMicros = 0;
   private nextJobId = 1;
   private closing?: Promise<void>;
 
@@ -57,6 +74,19 @@ export class ProverPool implements ProverExecutor {
     if (!Number.isSafeInteger(options.maxQueueDepth) || options.maxQueueDepth < 0) throw new Error('maxQueueDepth must be a non-negative integer');
     if (!Number.isSafeInteger(options.jobTimeoutMs) || options.jobTimeoutMs < 1000) throw new Error('jobTimeoutMs must be an integer >= 1000');
     this.options = options;
+  }
+
+  resources() {
+    let rss = 0;
+    let reporting = 0;
+    const now = performance.now();
+    for (const { usage } of this.slots) {
+      if (usage && now - usage.receivedAt <= 15_000) {
+        reporting++;
+        rss += usage.rss;
+      }
+    }
+    return { workers: this.workerCount, reporting, rss, cpuSeconds: this.cpuMicros / 1e6, retired: this.retired };
   }
 
   get activeJobs(): number { return this.slots.filter((slot) => slot.current !== undefined).length; }
@@ -127,7 +157,17 @@ export class ProverPool implements ProverExecutor {
       worker: spawn(process.execPath, [workerPath], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] }),
     };
     slot.worker.unref();
-    slot.worker.on('message', (message: { jobId: number; ok: boolean; result?: ZkAuthProofPayload | PrivaPurchaseAuthProofPayload; error?: string }) => {
+    slot.worker.on('message', (message: ResourceSample | JobResult) => {
+      if ('kind' in message) {
+        if (message.kind !== 'resources' || !this.slots.includes(slot)) return;
+        const previous = slot.usage?.cpuMicros ?? 0;
+        if (!Number.isSafeInteger(message.cpuMicros) || message.cpuMicros < previous ||
+            !Number.isSafeInteger(message.rss) || message.rss < 0) return;
+        // Count CPU once per sample and retain the accumulated total across exits.
+        this.cpuMicros += message.cpuMicros - previous;
+        slot.usage = { ...message, receivedAt: performance.now() };
+        return;
+      }
       const pending = slot.current;
       if (!pending || pending.id !== message.jobId) return;
       if (pending.timer) clearTimeout(pending.timer);
@@ -147,6 +187,7 @@ export class ProverPool implements ProverExecutor {
     const index = this.slots.indexOf(slot);
     if (index < 0) return; // disconnect, exit and send callbacks may race
     this.slots.splice(index, 1);
+    this.retired++;
     if (slot.current) {
       clearTimeout(slot.current.timer);
       slot.current.reject(new Error(reason));
