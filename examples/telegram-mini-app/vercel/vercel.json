@@ -1,0 +1,24 @@
+{
+  "framework": null,
+  "outputDirectory": "public",
+  "installCommand": "npm ci --omit=dev --ignore-scripts --no-audit --no-fund",
+  "functions": {
+    "api/authenticate.js": {
+      "includeFiles": "{dist/**,artifacts/telegram_auth/**}",
+      "maxDuration": 60
+    }
+  },
+  "rewrites": [
+    { "source": "/v1/authentications", "destination": "/api/authenticate" }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "no-referrer" },
+        { "key": "Cache-Control", "value": "no-store" }
+      ]
+    }
+  ]
+}
